@@ -25,26 +25,28 @@
 - ผลจาก Ollama ต้องตรวจ schema/ค่าก่อนใช้ และส่งให้โมเดลเฉพาะข้อมูลที่อนุมัติไว้; ความล้มเหลวของโมเดลต้องมีสถานะและเส้นทางให้อาจารย์ตรวจ
 - การวางแผนนี้ไม่กำหนดนโยบายคะแนน จำนวนครั้งที่ส่ง หรือข้อกำหนดสอบที่ยังไม่ได้ยืนยัน
 
-## แบ่งความรับผิดชอบสองคน
+## แบ่งงานสองคนให้ได้ทำทั้ง Frontend และ Backend
 
-| ผู้รับผิดชอบ | งานหลัก | งานร่วม/ส่งมอบ |
+แบ่งตาม **ฟีเจอร์แบบ end-to-end (vertical slice)** ไม่แบ่งว่าใครเป็น frontend หรือ backend ประจำตัว แต่ละคนรับฟีเจอร์แล้วทำทั้งหน้าจอ/API/ฐานข้อมูลที่ฟีเจอร์นั้นต้องใช้ โดยจับคู่ตกลง API contract และ review กันก่อนรวมงาน
+
+| ผู้รับผิดชอบ | ฟีเจอร์ที่ถือเป็นเจ้าของหลัก | ส่วนที่ต้องได้ลงมือทำ |
 |---|---|---|
-| **คน A — งานผู้ใช้และกระบวนการเรียนการสอน** | สรุป user flow/acceptance criteria; พัฒนา UI สำหรับ Admin/Teacher/Student; จัดการรายวิชา กลุ่มเรียน และ roster; UI คลังโจทย์และตั้งข้อสอบ; หน้าทำข้อสอบ/ส่งโค้ด; หน้าตรวจทานคะแนนและประกาศผล | ร่วมกำหนด API contract และ grading policy; review authorization; ทำ acceptance walkthrough กับคน B |
-| **คน B — ข้อมูล API และระบบประมวลผล** | FastAPI project; migrations และการเชื่อม PostgreSQL; ผูก Google identity กับบัญชี/roles; API ของรายวิชา โจทย์ ข้อสอบ และ roster; submission API; Docker runner; testcase scoring; AI evaluation adapter; audit/deployment | ร่วมทบทวน user flow; ทำ API integration กับคน A; ออกแบบ sandbox และตรวจการป้องกัน hidden-test leakage |
-| **ทั้งคู่** | ล็อก schema/API และนโยบายที่กระทบทั้งระบบ, review code ข้ามส่วน, integration, acceptance, demo และเอกสารส่งมอบ | ตกลงผู้รับผิดชอบสำรองของแต่ละโมดูลก่อนเริ่ม milestone |
+| **คน A — บัญชี/ชั้นเรียน และประสบการณ์ทำข้อสอบ** | Login/role-aware navigation; รายวิชา กลุ่มเรียน roster; หน้าเข้าสอบ/เขียนโค้ด/ดูสถานะ submission | Frontend: หน้าและ interaction ของฟีเจอร์; Backend: auth/RBAC หรือ API ของชั้นเรียนและ submission ตาม slice; migrations/queries ที่จำเป็น; เชื่อมและ debug ทั้งเส้นทาง |
+| **คน B — คลังโจทย์/การตั้งสอบ และผลตรวจ** | คลังโจทย์/version/test cases; ตั้งสอบและกำหนดผู้เข้าสอบ; หน้าผลสอบ/feedback และ teacher review | Frontend: ฟอร์ม/หน้ารายการ/หน้าผล; Backend: API/validation ของโจทย์ การสอบและผลตรวจ; migrations/queries ที่จำเป็น; เชื่อมผล runner/Ollama ตาม contract |
+| **ทั้งคู่ สลับกันตาม milestone** | Foundation, runner/grading, hardening และ UAT | ทำคู่ในส่วนเสี่ยงสูง; สลับให้คนที่ไม่ได้เป็นเจ้าของหลักทำ PR/review หรือ implement งานย่อยข้ามชั้น เพื่อให้ทั้งคู่ฝึกและเข้าใจ FE/BE จริง |
 
-การแบ่งนี้เป็นเจ้าของหลัก ไม่ได้แยก frontend/backend แบบเด็ดขาด: คน A รับ API งานวิชาการที่จำเป็น ส่วนคน B ส่ง API ให้หน้าจอของคน A ใช้ได้ตั้งแต่ milestone นั้น
+เจ้าของหลักเป็นผู้ประสาน slice ไม่ได้ผูกขาดชั้นเทคโนโลยี กำหนดขนาดงานให้แต่ละ milestone มีทั้งงาน UI และ API/ข้อมูลของทั้งสองคน และสลับบทบาท reviewer/ผู้ลงมือข้ามชั้นใน milestone ถัดไป
 
 ## แผนงานเป็นส่วน ๆ
 
 | ช่วง | งานและเจ้าของหลัก | สิ่งที่ต้องส่งมอบ / เกณฑ์จบ | ขึ้นกับ |
 |---|---|---|---|
-| **สัปดาห์ 1–2: ขอบเขตและฐานระบบ** | ทั้งคู่: ยืนยัน use cases/role matrix/grading policy; คน A: user flows/wireframes และ acceptance criteria; คน B: โครง FastAPI, PostgreSQL migration strategy, API contract, ทดลอง runner และตรวจวิธีเชื่อม private Ollama | scope MVP ที่ตกลงแล้ว, ERD/schema ที่เทียบ requirements (รวม difficulty score), API contract, runner proof-of-concept ที่รับงาน/หยุด process ได้, รายการ decision ค้าง | เริ่มต้น |
-| **สัปดาห์ 3–4: บัญชีและชั้นเรียน** | คน A: auth UI, role-aware navigation, หน้ารายวิชา/กลุ่มเรียน/roster; คน B: Google identity → `app_users`, `user_roles`, RBAC dependencies, APIs และ migrations | เฉพาะอีเมล MSU ผ่าน login; backend ผูกบัญชีกับ role และปฏิเสธผู้ไม่มีสิทธิ์; Admin/Teacher จัดกลุ่มเรียนและ roster ได้ | API contract, schema |
-| **สัปดาห์ 5–6: คลังโจทย์และตั้งข้อสอบ** | คน A: สร้าง/แก้โจทย์และเวอร์ชัน รวม difficulty score; ตั้งข้อสอบ เลือกกลุ่ม/รายคน/โจทย์/คะแนน; คน B: CRUD APIs, validation, เผยแพร่โจทย์, สร้าง `exam_participants` และ `exam_problems` | อาจารย์จัดการโจทย์ ภาษา/runtime, approved libraries, test cases และตั้งข้อสอบ/ผู้สอบได้; Student ไม่ได้รับ hidden tests | บัญชี/ชั้นเรียน |
-| **สัปดาห์ 7–9: ทำข้อสอบและรันโค้ด** | คน A: หน้าสอบและ editor/submission status; คน B: eligibility/open-close checks, submission attempts, Docker runner, การเก็บผลราย testcase; ทั้งคู่: ทบทวน threat model | ผู้มีสิทธิ์ส่งคำตอบได้; runner ทำงานใน container แยก; exact-output compare คง whitespace/newlines ตาม policy; ได้ verdict/metadata; hidden tests ไม่รั่ว; ไม่มีการสร้าง exam/CPU limit ใหม่โดยไม่อิง requirement | ข้อสอบ/ผู้เข้าสอบ, runner proof-of-concept |
-| **สัปดาห์ 9–10: ตรวจคะแนนและประกาศผล** | คน A: หน้าผลสอบและ teacher review/publish; คน B: testcase scoring, บันทึก `submission_assessments`/`exam_problem_results`, private Ollama adapter และ failure state | required tests ทุกข้อได้ threshold อย่างน้อย 95% และ algorithm check ผ่านก่อนนับว่าผ่าน; คะแนนคำนวณแบบ deterministic; อาจารย์ตรวจทานก่อนประกาศ; Student เห็นเฉพาะผลของตนที่เผยแพร่แล้ว | submissions และผล runner; สัปดาห์ 9 เป็นช่วง handoff/integration |
-| **สัปดาห์ 11–12: รวมระบบและส่งมอบ** | ทั้งคู่: ทดสอบเส้นทาง end-to-end, แก้ defect, audit/security pass, setup guide, demo และ deployment/backup checklist | สาธิตได้ตั้งแต่ login → ตั้งกลุ่ม/โจทย์/สอบ → ส่งโค้ด → ตรวจ → ตรวจทาน/ประกาศผล; มีคู่มือและ known limitations | ทุก milestone |
+| **สัปดาห์ 1–2: ขอบเขตและฐานระบบ** | ทั้งคู่: ยืนยัน use cases/role matrix/grading policy และ ERD/API contract; คน A: ทำต้นแบบหน้า login/ชั้นเรียนพร้อม API mock; คน B: ตั้งโครง FastAPI/migration แล้วทำหน้าสถานะระบบ/runner console แบบง่ายเพื่อฝึกครบสองชั้น | scope MVP ที่ตกลงแล้ว, ERD/schema ที่เทียบ requirements (รวม difficulty score), API contract, ทั้งสองคนส่งงานตัวอย่างที่มี UI และ backend, runner proof-of-concept ที่รับงาน/หยุด process ได้ | เริ่มต้น |
+| **สัปดาห์ 3–4: บัญชีและชั้นเรียน** | คน A เป็นเจ้าของ slice บัญชี/ชั้นเรียน: UI login, role navigation, หน้ารายวิชาและ API รายวิชา/roster; คน B จับคู่ทำ identity/RBAC แล้วรับ slice ย่อยแบบ full-stack (เช่น จัดการ roster หรือหน้า admin/endpoint) สลับกัน review/implement ข้ามชั้น | เฉพาะอีเมล MSU ผ่าน login; backend ผูกบัญชีกับ role และปฏิเสธผู้ไม่มีสิทธิ์; Admin/Teacher จัดกลุ่มเรียนและ roster ได้; ทั้งคู่แก้ frontend และ backend ใน slice ที่รับผิดชอบ | API contract, schema |
+| **สัปดาห์ 5–6: คลังโจทย์และตั้งข้อสอบ** | คน A ถือ slice จัดการโจทย์ (หน้า CRUD + API/version/test cases); คน B ถือ slice ตั้งสอบ/ผู้เข้าสอบ (หน้าตั้งค่า + API/validation/participant records); สลับกันทำงานข้ามชั้นและ review | อาจารย์จัดการโจทย์ ภาษา/runtime, approved libraries, test cases และตั้งข้อสอบ/ผู้สอบได้; Student ไม่ได้รับ hidden tests; ทั้งสอง slice ใช้งานผ่าน UI ถึงฐานข้อมูล | บัญชี/ชั้นเรียน |
+| **สัปดาห์ 7–9: ทำข้อสอบและรันโค้ด** | คน A ถือ slice ประสบการณ์ทำข้อสอบ (หน้าโจทย์/editor/status + eligibility/submission API); คน B ถือ slice runner (queue/orchestration API + Docker runner + ผลราย testcase) และเพิ่ม UI ติดตามสถานะ/diagnostics; ทั้งคู่ทบทวน threat model | ผู้มีสิทธิ์ส่งคำตอบได้; runner ทำงานใน container แยก; exact-output compare คง whitespace/newlines ตาม policy; ได้ verdict/metadata; hidden tests ไม่รั่ว; ไม่มีการสร้าง exam/CPU limit ใหม่โดยไม่อิง requirement | ข้อสอบ/ผู้เข้าสอบ, runner proof-of-concept |
+| **สัปดาห์ 9–10: ตรวจคะแนนและประกาศผล** | คน A ถือ slice หน้าผลสอบ/teacher review/publish พร้อม API review workflow; คน B ถือ slice scoring/private Ollama พร้อม UI feedback/status; สลับกัน review และแก้ integration ข้าม frontend/backend | required tests ทุกข้อได้ threshold อย่างน้อย 95% และ algorithm check ผ่านก่อนนับว่าผ่าน; คะแนนคำนวณแบบ deterministic; อาจารย์ตรวจทานก่อนประกาศ; Student เห็นเฉพาะผลของตนที่เผยแพร่แล้ว | submissions และผล runner; สัปดาห์ 9 เป็นช่วง handoff/integration |
+| **สัปดาห์ 11–12: รวมระบบและส่งมอบ** | ทั้งคู่สลับกันเป็นผู้ implement/reviewer ในเส้นทาง end-to-end; แบ่ง defect ตามฟีเจอร์ ไม่แบ่งตามชั้น; ร่วมทำ audit/security pass, setup guide, demo และ deployment/backup checklist | สาธิตได้ตั้งแต่ login → ตั้งกลุ่ม/โจทย์/สอบ → ส่งโค้ด → ตรวจ → ตรวจทาน/ประกาศผล; มีคู่มือและ known limitations; ทั้งคู่สามารถอธิบายและแก้ทั้ง frontend/backend ของระบบที่ส่งมอบ | ทุก milestone |
 
 ## ลำดับการพึ่งพา
 

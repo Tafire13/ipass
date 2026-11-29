@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
-  <title id="title">แผนพัฒนาระบบ IPASS แบ่งงานสองคนใน 12 สัปดาห์</title>
-  <desc id="desc">แผนภาพ swimlane แสดงงานของคน A, คน B และ milestone ร่วม ตั้งแต่ยืนยัน requirement จนถึง demo และส่งมอบ</desc>
+  <title id="title">แผนพัฒนาระบบ IPASS แบ่งงานสองคนให้ทำทั้ง Frontend และ Backend ใน 12 สัปดาห์</title>
+  <desc id="desc">แผนภาพแบ่งงานตามฟีเจอร์แบบ end-to-end ให้คน A และคน B ได้พัฒนาทั้ง frontend และ backend พร้อม milestone ร่วม</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f5f8ff"/>
@@ -36,18 +36,18 @@
   <g filter="url(#shadow)">
     <rect x="55" y="116" width="420" height="64" rx="16" fill="#ffffff"/>
     <rect x="55" y="116" width="10" height="64" rx="5" fill="#3274d9"/>
-    <text x="82" y="143" class="lane">คน A · งานผู้ใช้และชั้นเรียน</text>
-    <text x="82" y="165" class="laneSub">UI + workflow + งานวิชาการบางส่วน</text>
+    <text x="82" y="143" class="lane">คน A · บัญชี/ชั้นเรียน/ทำข้อสอบ</text>
+    <text x="82" y="165" class="laneSub">รับฟีเจอร์เป็นชิ้น · ทำทั้ง UI + API/ข้อมูล</text>
 
     <rect x="492" y="116" width="470" height="64" rx="16" fill="#ffffff"/>
     <rect x="492" y="116" width="10" height="64" rx="5" fill="#13a388"/>
-    <text x="519" y="143" class="lane">คน B · API ข้อมูล และระบบตรวจโค้ด</text>
-    <text x="519" y="165" class="laneSub">Backend + database + Docker runner + grading</text>
+    <text x="519" y="143" class="lane">คน B · โจทย์/ตั้งสอบ/ผลตรวจ</text>
+    <text x="519" y="165" class="laneSub">รับฟีเจอร์เป็นชิ้น · ทำทั้ง UI + API/ข้อมูล</text>
 
     <rect x="979" y="116" width="566" height="64" rx="16" fill="#ffffff"/>
     <rect x="979" y="116" width="10" height="64" rx="5" fill="#e9a23b"/>
-    <text x="1006" y="143" class="lane">ข้อตกลงทีม</text>
-    <text x="1006" y="165" class="laneSub">API contract ก่อนเริ่ม · integration ทุกสัปดาห์ · review ข้ามคน</text>
+    <text x="1006" y="143" class="lane">แบ่งตามฟีเจอร์ end-to-end</text>
+    <text x="1006" y="165" class="laneSub">จับคู่กำหนด API · สลับลงมือและ review ข้ามชั้น</text>
   </g>
 
   <!-- Timeline headers -->
@@ -83,9 +83,9 @@
   <rect x="48" y="274" width="1500" height="222" rx="18" fill="#ffffff" opacity="0.76"/>
   <rect x="48" y="510" width="1500" height="222" rx="18" fill="#ffffff" opacity="0.76"/>
   <text x="65" y="313" class="lane" fill="#3274d9">คน A</text>
-  <text x="65" y="338" class="laneSub">ผู้ใช้/ชั้นเรียน</text>
+  <text x="65" y="338" class="laneSub">Feature slices</text>
   <text x="65" y="550" class="lane" fill="#13a388">คน B</text>
-  <text x="65" y="575" class="laneSub">API/ข้อมูล/runner</text>
+  <text x="65" y="575" class="laneSub">Feature slices</text>
 
   <!-- Person A cards -->
   <g filter="url(#shadow)">
@@ -97,12 +97,12 @@
     <rect x="1320" y="286" width="210" height="188" rx="15" fill="#f0f5ff" stroke="#cbdafe"/>
   </g>
   <g class="item">
-    <text x="226" y="319"><tspan x="226">ยืนยัน user flow</tspan><tspan x="226" dy="25">role และเกณฑ์รับงาน</tspan><tspan x="226" dy="25">วาง wireframe</tspan></text>
-    <text x="448" y="319"><tspan x="448">หน้า login / role</tspan><tspan x="448" dy="25">รายวิชา กลุ่มเรียน</tspan><tspan x="448" dy="25">และ roster</tspan></text>
-    <text x="670" y="319"><tspan x="670">คลังโจทย์ / difficulty</tspan><tspan x="670" dy="25">ภาษา / test cases</tspan><tspan x="670" dy="25">หน้าตั้งข้อสอบ</tspan></text>
-    <text x="892" y="319"><tspan x="892">หน้าสอบของนักศึกษา</tspan><tspan x="892" dy="25">ดูโจทย์/เขียนโค้ด</tspan><tspan x="892" dy="25">ดูสถานะ submission</tspan></text>
-    <text x="1114" y="319"><tspan x="1114">หน้าผลสอบ/feedback</tspan><tspan x="1114" dy="25">อาจารย์ตรวจทาน</tspan><tspan x="1114" dy="25">และสั่งประกาศผล</tspan></text>
-    <text x="1336" y="319"><tspan x="1336">แก้ UX จาก UAT</tspan><tspan x="1336" dy="25">คู่มือผู้ใช้และ demo</tspan><tspan x="1336" dy="25">เก็บ known issues</tspan></text>
+    <text x="226" y="319"><tspan x="226">Flow + wireframe</tspan><tspan x="226" dy="25">หน้า demo + API mock</tspan><tspan x="226" dy="25">ยืนยัน acceptance</tspan></text>
+    <text x="448" y="319"><tspan x="448">Login/course UI</tspan><tspan x="448" dy="25">API รายวิชา/roster</tspan><tspan x="448" dy="25">เชื่อมข้อมูลจริง</tspan></text>
+    <text x="670" y="319"><tspan x="670">โจทย์ CRUD UI</tspan><tspan x="670" dy="25">API/version/test cases</tspan><tspan x="670" dy="25">difficulty ตามเกณฑ์</tspan></text>
+    <text x="892" y="319"><tspan x="892">หน้าสอบ/editor</tspan><tspan x="892" dy="25">eligibility + submit API</tspan><tspan x="892" dy="25">สถานะ submission</tspan></text>
+    <text x="1114" y="319"><tspan x="1114">ผลสอบ/feedback UI</tspan><tspan x="1114" dy="25">review + publish API</tspan><tspan x="1114" dy="25">จับคู่ตรวจคะแนน</tspan></text>
+    <text x="1336" y="319"><tspan x="1336">แก้ FE/BE ตาม UAT</tspan><tspan x="1336" dy="25">review ข้ามชั้น</tspan><tspan x="1336" dy="25">demo/คู่มือผู้ใช้</tspan></text>
   </g>
   <path d="M420 380 H430 M642 380 H652 M864 380 H874 M1086 380 H1096 M1308 380 H1318" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
 
@@ -116,12 +116,12 @@
     <rect x="1320" y="522" width="210" height="188" rx="15" fill="#eaf8f4" stroke="#bce8da"/>
   </g>
   <g class="item">
-    <text x="226" y="555"><tspan x="226">โครง FastAPI</tspan><tspan x="226" dy="25">migration / API contract</tspan><tspan x="226" dy="25">ทดลอง Docker runner</tspan></text>
-    <text x="448" y="555"><tspan x="448">ผูก Google → users</tspan><tspan x="448" dy="25">RBAC / protected API</tspan><tspan x="448" dy="25">course / roster API</tspan></text>
-    <text x="670" y="555"><tspan x="670">problem/version API</tspan><tspan x="670" dy="25">testcase / exam API</tspan><tspan x="670" dy="25">สร้าง participant</tspan></text>
-    <text x="892" y="555"><tspan x="892">submission API</tspan><tspan x="892" dy="25">แยก container</tspan><tspan x="892" dy="25">ป้องกัน hidden tests</tspan></text>
-    <text x="1114" y="555"><tspan x="1114">testcase scoring</tspan><tspan x="1114" dy="25">private Ollama/fallback</tspan><tspan x="1114" dy="25">ผลสอบและ feedback API</tspan></text>
-    <text x="1336" y="555"><tspan x="1336">audit / hardening</tspan><tspan x="1336" dy="25">Docker deploy / backup</tspan><tspan x="1336" dy="25">setup guide</tspan></text>
+    <text x="226" y="555"><tspan x="226">FastAPI + migrations</tspan><tspan x="226" dy="25">API contract + mock</tspan><tspan x="226" dy="25">runner console UI</tspan></text>
+    <text x="448" y="555"><tspan x="448">Google identity/RBAC</tspan><tspan x="448" dy="25">หน้า admin/roster</tspan><tspan x="448" dy="25">สลับทำ FE/BE</tspan></text>
+    <text x="670" y="555"><tspan x="670">หน้าตั้งสอบ/ผู้สอบ</tspan><tspan x="670" dy="25">exam API/validation</tspan><tspan x="670" dy="25">สร้าง participant</tspan></text>
+    <text x="892" y="555"><tspan x="892">Docker runner/API</tspan><tspan x="892" dy="25">สถานะ/diagnostics UI</tspan><tspan x="892" dy="25">ป้องกัน hidden tests</tspan></text>
+    <text x="1114" y="555"><tspan x="1114">scoring + Ollama API</tspan><tspan x="1114" dy="25">หน้า feedback/status</tspan><tspan x="1114" dy="25">จับคู่ review</tspan></text>
+    <text x="1336" y="555"><tspan x="1336">แก้ defect ทั้ง FE/BE</tspan><tspan x="1336" dy="25">deploy / backup</tspan><tspan x="1336" dy="25">review และ setup guide</tspan></text>
   </g>
   <path d="M420 616 H430 M642 616 H652 M864 616 H874 M1086 616 H1096 M1308 616 H1318" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
 
