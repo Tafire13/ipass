@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+  <title id="title">แผนพัฒนาระบบ IPASS แบ่งงานสองคนใน 12 สัปดาห์</title>
+  <desc id="desc">แผนภาพ swimlane แสดงงานของคน A, คน B และ milestone ร่วม ตั้งแต่ยืนยัน requirement จนถึง demo และส่งมอบ</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f5f8ff"/>
+      <stop offset="1" stop-color="#eef7f5"/>
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-20%" width="130%" height="145%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#18324a" flood-opacity="0.10"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#94a3b8"/>
+    </marker>
+    <style>
+      text { font-family: "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif; fill: #172b43; }
+      .title { font-size: 32px; font-weight: 700; }
+      .sub { font-size: 17px; fill: #52657a; }
+      .phase { font-size: 18px; font-weight: 700; }
+      .weeks { font-size: 14px; fill: #61748a; }
+      .lane { font-size: 20px; font-weight: 700; }
+      .laneSub { font-size: 14px; fill: #61748a; }
+      .item { font-size: 15px; font-weight: 500; }
+      .gate { font-size: 15px; font-weight: 700; }
+      .small { font-size: 14px; fill: #52657a; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <circle cx="1510" cy="56" r="110" fill="#d9e9ff" opacity="0.35"/>
+  <circle cx="68" cy="922" r="145" fill="#d6f3eb" opacity="0.45"/>
+
+  <text x="54" y="62" class="title">IPASS | แผนงานพัฒนาแบ่งทีม 2 คน</text>
+  <text x="56" y="94" class="sub">ตัวอย่างแผน 12 สัปดาห์ สำหรับทีมทำงานต่อเนื่องใกล้เคียงเต็มเวลา — ปรับตามเวลาจริงของทีมได้</text>
+
+  <g filter="url(#shadow)">
+    <rect x="55" y="116" width="420" height="64" rx="16" fill="#ffffff"/>
+    <rect x="55" y="116" width="10" height="64" rx="5" fill="#3274d9"/>
+    <text x="82" y="143" class="lane">คน A · งานผู้ใช้และชั้นเรียน</text>
+    <text x="82" y="165" class="laneSub">UI + workflow + งานวิชาการบางส่วน</text>
+
+    <rect x="492" y="116" width="470" height="64" rx="16" fill="#ffffff"/>
+    <rect x="492" y="116" width="10" height="64" rx="5" fill="#13a388"/>
+    <text x="519" y="143" class="lane">คน B · API ข้อมูล และระบบตรวจโค้ด</text>
+    <text x="519" y="165" class="laneSub">Backend + database + Docker runner + grading</text>
+
+    <rect x="979" y="116" width="566" height="64" rx="16" fill="#ffffff"/>
+    <rect x="979" y="116" width="10" height="64" rx="5" fill="#e9a23b"/>
+    <text x="1006" y="143" class="lane">ข้อตกลงทีม</text>
+    <text x="1006" y="165" class="laneSub">API contract ก่อนเริ่ม · integration ทุกสัปดาห์ · review ข้ามคน</text>
+  </g>
+
+  <!-- Timeline headers -->
+  <g>
+    <text x="56" y="222" class="small">เจ้าของงาน</text>
+    <g transform="translate(210,0)">
+      <rect x="0" y="198" width="210" height="62" rx="14" fill="#e8efff"/>
+      <text x="16" y="224" class="phase">ตั้งต้นระบบ</text><text x="16" y="246" class="weeks">สัปดาห์ 1–2</text>
+    </g>
+    <g transform="translate(432,0)">
+      <rect x="0" y="198" width="210" height="62" rx="14" fill="#e8efff"/>
+      <text x="16" y="224" class="phase">บัญชี/ชั้นเรียน</text><text x="16" y="246" class="weeks">สัปดาห์ 3–4</text>
+    </g>
+    <g transform="translate(654,0)">
+      <rect x="0" y="198" width="210" height="62" rx="14" fill="#e8efff"/>
+      <text x="16" y="224" class="phase">โจทย์/ตั้งสอบ</text><text x="16" y="246" class="weeks">สัปดาห์ 5–6</text>
+    </g>
+    <g transform="translate(876,0)">
+      <rect x="0" y="198" width="210" height="62" rx="14" fill="#e8efff"/>
+      <text x="16" y="224" class="phase">สอบ/ส่งโค้ด</text><text x="16" y="246" class="weeks">สัปดาห์ 7–8</text>
+    </g>
+    <g transform="translate(1098,0)">
+      <rect x="0" y="198" width="210" height="62" rx="14" fill="#e8efff"/>
+      <text x="16" y="224" class="phase">ตรวจ/คะแนน</text><text x="16" y="246" class="weeks">สัปดาห์ 9–10</text>
+    </g>
+    <g transform="translate(1320,0)">
+      <rect x="0" y="198" width="210" height="62" rx="14" fill="#e8efff"/>
+      <text x="16" y="224" class="phase">ส่งมอบ</text><text x="16" y="246" class="weeks">สัปดาห์ 11–12</text>
+    </g>
+  </g>
+
+  <!-- Lane backgrounds -->
+  <rect x="48" y="274" width="1500" height="222" rx="18" fill="#ffffff" opacity="0.76"/>
+  <rect x="48" y="510" width="1500" height="222" rx="18" fill="#ffffff" opacity="0.76"/>
+  <text x="65" y="313" class="lane" fill="#3274d9">คน A</text>
+  <text x="65" y="338" class="laneSub">ผู้ใช้/ชั้นเรียน</text>
+  <text x="65" y="550" class="lane" fill="#13a388">คน B</text>
+  <text x="65" y="575" class="laneSub">API/ข้อมูล/runner</text>
+
+  <!-- Person A cards -->
+  <g filter="url(#shadow)">
+    <rect x="210" y="286" width="210" height="188" rx="15" fill="#f0f5ff" stroke="#cbdafe"/>
+    <rect x="432" y="286" width="210" height="188" rx="15" fill="#f0f5ff" stroke="#cbdafe"/>
+    <rect x="654" y="286" width="210" height="188" rx="15" fill="#f0f5ff" stroke="#cbdafe"/>
+    <rect x="876" y="286" width="210" height="188" rx="15" fill="#f0f5ff" stroke="#cbdafe"/>
+    <rect x="1098" y="286" width="210" height="188" rx="15" fill="#f0f5ff" stroke="#cbdafe"/>
+    <rect x="1320" y="286" width="210" height="188" rx="15" fill="#f0f5ff" stroke="#cbdafe"/>
+  </g>
+  <g class="item">
+    <text x="226" y="319"><tspan x="226">ยืนยัน user flow</tspan><tspan x="226" dy="25">role และเกณฑ์รับงาน</tspan><tspan x="226" dy="25">วาง wireframe</tspan></text>
+    <text x="448" y="319"><tspan x="448">หน้า login / role</tspan><tspan x="448" dy="25">รายวิชา กลุ่มเรียน</tspan><tspan x="448" dy="25">และ roster</tspan></text>
+    <text x="670" y="319"><tspan x="670">คลังโจทย์ / difficulty</tspan><tspan x="670" dy="25">ภาษา / test cases</tspan><tspan x="670" dy="25">หน้าตั้งข้อสอบ</tspan></text>
+    <text x="892" y="319"><tspan x="892">หน้าสอบของนักศึกษา</tspan><tspan x="892" dy="25">ดูโจทย์/เขียนโค้ด</tspan><tspan x="892" dy="25">ดูสถานะ submission</tspan></text>
+    <text x="1114" y="319"><tspan x="1114">หน้าผลสอบ/feedback</tspan><tspan x="1114" dy="25">อาจารย์ตรวจทาน</tspan><tspan x="1114" dy="25">และสั่งประกาศผล</tspan></text>
+    <text x="1336" y="319"><tspan x="1336">แก้ UX จาก UAT</tspan><tspan x="1336" dy="25">คู่มือผู้ใช้และ demo</tspan><tspan x="1336" dy="25">เก็บ known issues</tspan></text>
+  </g>
+  <path d="M420 380 H430 M642 380 H652 M864 380 H874 M1086 380 H1096 M1308 380 H1318" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Person B cards -->
+  <g filter="url(#shadow)">
+    <rect x="210" y="522" width="210" height="188" rx="15" fill="#eaf8f4" stroke="#bce8da"/>
+    <rect x="432" y="522" width="210" height="188" rx="15" fill="#eaf8f4" stroke="#bce8da"/>
+    <rect x="654" y="522" width="210" height="188" rx="15" fill="#eaf8f4" stroke="#bce8da"/>
+    <rect x="876" y="522" width="210" height="188" rx="15" fill="#eaf8f4" stroke="#bce8da"/>
+    <rect x="1098" y="522" width="210" height="188" rx="15" fill="#eaf8f4" stroke="#bce8da"/>
+    <rect x="1320" y="522" width="210" height="188" rx="15" fill="#eaf8f4" stroke="#bce8da"/>
+  </g>
+  <g class="item">
+    <text x="226" y="555"><tspan x="226">โครง FastAPI</tspan><tspan x="226" dy="25">migration / API contract</tspan><tspan x="226" dy="25">ทดลอง Docker runner</tspan></text>
+    <text x="448" y="555"><tspan x="448">ผูก Google → users</tspan><tspan x="448" dy="25">RBAC / protected API</tspan><tspan x="448" dy="25">course / roster API</tspan></text>
+    <text x="670" y="555"><tspan x="670">problem/version API</tspan><tspan x="670" dy="25">testcase / exam API</tspan><tspan x="670" dy="25">สร้าง participant</tspan></text>
+    <text x="892" y="555"><tspan x="892">submission API</tspan><tspan x="892" dy="25">แยก container</tspan><tspan x="892" dy="25">ป้องกัน hidden tests</tspan></text>
+    <text x="1114" y="555"><tspan x="1114">testcase scoring</tspan><tspan x="1114" dy="25">private Ollama/fallback</tspan><tspan x="1114" dy="25">ผลสอบและ feedback API</tspan></text>
+    <text x="1336" y="555"><tspan x="1336">audit / hardening</tspan><tspan x="1336" dy="25">Docker deploy / backup</tspan><tspan x="1336" dy="25">setup guide</tspan></text>
+  </g>
+  <path d="M420 616 H430 M642 616 H652 M864 616 H874 M1086 616 H1096 M1308 616 H1318" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Shared gates -->
+  <text x="62" y="772" class="lane">Milestone</text>
+  <text x="62" y="796" class="laneSub">ผ่านก่อนขึ้นช่วงถัดไป</text>
+  <g filter="url(#shadow)">
+    <rect x="210" y="750" width="210" height="112" rx="15" fill="#fff7e8" stroke="#f4d59a"/>
+    <rect x="432" y="750" width="210" height="112" rx="15" fill="#fff7e8" stroke="#f4d59a"/>
+    <rect x="654" y="750" width="210" height="112" rx="15" fill="#fff7e8" stroke="#f4d59a"/>
+    <rect x="876" y="750" width="210" height="112" rx="15" fill="#fff7e8" stroke="#f4d59a"/>
+    <rect x="1098" y="750" width="210" height="112" rx="15" fill="#fff7e8" stroke="#f4d59a"/>
+    <rect x="1320" y="750" width="210" height="112" rx="15" fill="#fff7e8" stroke="#f4d59a"/>
+  </g>
+  <g class="gate" text-anchor="middle">
+    <text x="315" y="787"><tspan x="315">M0 · ขอบเขต + API</tspan><tspan x="315" dy="25">runner proof-of-concept</tspan></text>
+    <text x="537" y="787"><tspan x="537">M1 · Login + role</tspan><tspan x="537" dy="25">ชั้นเรียนใช้งานได้</tspan></text>
+    <text x="759" y="787"><tspan x="759">M2 · โจทย์ + ข้อสอบ</tspan><tspan x="759" dy="25">มีผู้เข้าสอบถูกต้อง</tspan></text>
+    <text x="981" y="787"><tspan x="981">M3 · ส่งโค้ด + run</tspan><tspan x="981" dy="25">hidden tests ปลอดภัย</tspan></text>
+    <text x="1203" y="787"><tspan x="1203">M4 · คะแนน + review</tspan><tspan x="1203" dy="25">ประกาศผลได้</tspan></text>
+    <text x="1425" y="787"><tspan x="1425">M5 · UAT + demo</tspan><tspan x="1425" dy="25">เอกสารพร้อมส่ง</tspan></text>
+  </g>
+
+  <rect x="54" y="890" width="1492" height="66" rx="15" fill="#172b43"/>
+  <text x="78" y="919" font-size="16" font-weight="700" fill="#ffffff">จุดเสี่ยงที่ต้องทำก่อน:</text>
+  <text x="250" y="919" font-size="15" fill="#ffffff">runner isolation · hidden tests · required tests ≥95% + algorithm pass · output ไม่ trim · private Ollama</text>
+  <text x="78" y="943" font-size="13" fill="#cbd5e1">แผน 12 สัปดาห์เป็นค่าประมาณสำหรับทำต่อเนื่องใกล้เต็มเวลา; หากแบ่งเวลาทำกับการเรียน ให้ยืด timeline โดยคงลำดับ dependency เดิม</text>
+</svg>
