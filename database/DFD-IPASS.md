@@ -1,38 +1,26 @@
-# DFD ระบบ IPASS
+# DFD ระบบ IPASS ตาม ERD ฉบับใหม่
 
-เอกสารฉบับนี้จัดทำใหม่โดยเริ่มจากขอบเขตและความต้องการของระบบ IPASS แล้วเทียบข้อมูลกับ `database/schema.sql` ใช้แนวทาง Top-Down ตามเอกสารสอน: ทำ Context Diagram ก่อน, สร้าง DFD Level 1 จากตารางความสัมพันธ์ของ process, แล้วแตกเฉพาะ process ที่มีงานย่อยซับซ้อนเป็น Level 2
+เอกสารนี้ปรับจาก ERDPlus ไฟล์ `ipass-real (4).erdplus` ที่ผู้ใช้แนบเมื่อ 8 ธันวาคม 2026 โดยใช้ชื่อ entity และความสัมพันธ์ใน ERD เป็นแหล่งอ้างอิง Data Store ใน DFD เป็นกลุ่มเชิงตรรกะของ entity ที่มีอยู่ใน ERD ไม่ได้เพิ่มตารางใหม่
 
-## สัญลักษณ์
+## ขอบเขตและสัญลักษณ์
 
-- สี่เหลี่ยม: External Entity
-- สี่เหลี่ยมมุมมน: Process; หมายเลข process ใช้เทียบข้ามระดับ
-- ทรงกระบอก: Data Store (ใน Mermaid ใช้รูปทรงฐานข้อมูลแทนคลังข้อมูล)
-- ลูกศร: Data Flow; ชื่อเส้นเป็นข้อมูล ไม่ใช่ชื่อกิจกรรม
+- **External Entity**: ผู้ดูแลระบบ (Admin), ผู้สอน (Teacher), ผู้เรียน (Student), Google Identity Provider, Docker Code Runner และ AI Evaluation Service
+- **Process**: ขั้นตอนประมวลผลของระบบ ใช้หมายเลขเดียวกันเมื่อลงรายละเอียดข้ามระดับ
+- **Data Store**: กลุ่มข้อมูลที่แมปไปยัง entity ใน ERD ฉบับใหม่ ใช้สัญลักษณ์ Data Store แบบเส้นขนาน/สี่เหลี่ยมเปิดตามสไลด์ (`shape: datastore`) ไม่ใช้สัญลักษณ์ฐานข้อมูลทรงกระบอก
+- **Data Flow**: ข้อมูลที่รับ ส่ง หรือบันทึก; ชื่อเส้นเป็นข้อมูลที่ไหล ไม่ใช่ชื่อกิจกรรม
+- Level 0 แสดง Process 0 หนึ่งรายการ ไม่มี Data Store; Level 1 แตก Process 0 เป็น process หลัก; Level 2 แตก process ที่มีงานย่อยหลายขั้น
 
-## หลักการจัดทำและตรวจความสมดุล
+## การจับคู่ Process กับ Entity ใน ERD
 
-- Context Diagram มี Process 0 เพียงหนึ่ง process ไม่มี Data Store และไม่มีขั้นตอนภายใน
-- Level 1 ใช้ External Entity เดียวกับ Context Diagram และคงชื่อ/ทิศทาง data flow ระหว่าง Entity กับระบบให้ตรงกัน
-- Level 1 แบ่งเป็น 7 process หลัก พร้อม Data Store ที่อ้างอิงกลุ่มตารางจริง
-- Level 2 แตก process 1.0–6.0 ซึ่งมีอย่างน้อย 3 งานย่อย ส่วน 7.0 เป็นงานบันทึก/ค้นประวัติที่ไม่แตกเพิ่มในรอบนี้
-- Level 2 ใช้ Data Store เดียวกับที่เชื่อมใน process แม่ และคง data flow ที่ข้ามขอบเขต process ให้ตรงกับ Level 1; เพิ่มได้เฉพาะ flow ระหว่างงานย่อย
-- ตารางความสัมพันธ์และ Data Dictionary ด้านล่างใช้ตรวจแหล่งที่มา ปลายทาง และโครงสร้างข้อมูลของเส้นแต่ละกลุ่ม
-
-## 1. ตารางความสัมพันธ์ขององค์ประกอบสำหรับแต่ละ Process
-
-| Process | External Entity และ Data Flow | Data Store และ Data Flow |
+| Process | หน้าที่ | Entity ที่อ่าน/บันทึก |
 |---|---|---|
-| 1.0 จัดการบัญชีและสิทธิ์ | Admin ส่งคำขอเข้าสู่ระบบและจัดการบัญชี/บทบาท; Teacher และ Student ส่งคำขอเข้าสู่ระบบ; Google ส่งข้อมูลยืนยันตัวตนกลับ | D1 อ่าน/บันทึกบัญชีและบทบาท |
-| 2.0 จัดการรายวิชาและกลุ่มเรียน | Admin ส่งข้อมูลรายวิชา; Teacher ส่งข้อมูลกลุ่มเรียนและรายชื่อผู้เรียน; ระบบส่งสถานะรายวิชา/รายชื่อกลับ | D1 อ่านบัญชีผู้ใช้; D2 อ่าน/บันทึกรายวิชา กลุ่มเรียน ผู้สอน และการลงทะเบียน |
-| 3.0 จัดการคลังโจทย์ | Teacher ส่งข้อมูลโจทย์ เวอร์ชัน ภาษา ไลบรารี และ test cases; ระบบส่งรายละเอียด/สถานะโจทย์กลับ | D1 อ่านข้อมูลผู้สร้าง; D3 อ่าน/บันทึกโจทย์ เวอร์ชัน ข้อกำหนด และ test cases |
-| 4.0 จัดเตรียมและกำหนดการสอบ | Teacher ส่งรายละเอียดสอบ กลุ่มเป้าหมาย ผู้เข้าสอบ โจทย์ และคะแนน; ระบบส่งสถานะสอบ/รายชื่อผู้มีสิทธิ์กลับ | D1 อ่านผู้สร้าง; D2 อ่านกลุ่มเรียนและสมาชิก; D3 อ่านโจทย์ที่เผยแพร่; D4 อ่าน/บันทึกข้อสอบและผู้เข้าสอบ |
-| 5.0 ดำเนินการสอบและรับคำตอบ | Student ส่งคำขอเข้าสอบและซอร์สโค้ด; ระบบส่งโจทย์ที่เปิดเผยและสถานะการส่ง; Runner รับงานรันและส่งผลกลับ | D1 อ่านข้อมูลผู้ใช้; D3 อ่าน statement ภาษา และ test cases; D4 อ่านตารางสอบ/สิทธิ์/โจทย์; D5 อ่าน/บันทึก submission และผลรัน |
-| 6.0 ตรวจประเมินและประกาศผล | Teacher ส่งคำสั่งตรวจทาน/ประกาศผล; Student รับคะแนนที่ประกาศ; AI รับหลักฐานและส่งผลประเมิน | D3 อ่านเกณฑ์และ test case; D4 อ่านคะแนนเต็ม/สถานะสอบและบันทึกเวลาประกาศ; D5 อ่านคำตอบ/ผลรัน; D6 อ่าน/บันทึกผลประเมินและคะแนน |
-| 7.0 บันทึกและค้นประวัติเหตุการณ์ | Process 1.0–6.0 ส่งเหตุการณ์; Admin ส่งเงื่อนไขค้นและรับประวัติ | D7 บันทึกและอ่าน audit events |
+| 1.0 จัดการบัญชีและบทบาท | เข้าสู่ระบบผ่าน Google หรือบัญชีที่ระบบรองรับ ตรวจบัญชีและสิทธิ์ | D1: `users`, `roles` |
+| 2.0 จัดการคลังโจทย์และสภาพแวดล้อม | Admin จัดการ runtime/ภาษา; Teacher สร้าง/แก้โจทย์ กำหนดภาษา ไลบรารี และชุดทดสอบ | D2: `problems`, `problem_languages`, `problem_libraries`, `test_cases`; D3: `languages` |
+| 3.0 จัดการข้อสอบและรายชื่อผู้มีสิทธิ์ | สร้างข้อสอบ เลือกโจทย์ กำหนดคะแนน ลำดับ และรายชื่อผู้เข้าสอบ | D1: `users`; D2/D3: อ่านโจทย์และภาษา; D4: `exams`, `exam_problems`, `exam_whitelists` |
+| 4.0 ดำเนินการสอบและรันคำตอบ | ตรวจสิทธิ์ แสดงโจทย์ รับ submission ส่ง runner และบันทึกผลราย test case | D1: `users`; D2/D3: โจทย์ ภาษา และ test cases; D4: `exams`, `exam_problems`, `exam_whitelists`; D5: `submissions`, `submission_test_results` |
+| 5.0 ประเมินและประกาศผล | รวมผลตรวจ ประเมินคุณภาพ คำนวณคะแนน ตรวจทาน และเผยแพร่ | D2: `problems`, `test_cases`; D4: `exams`, `exam_problems`; D5: `submissions`, `submission_test_results`; D6: `evaluation_results` |
 
-## 2. Context Diagram (DFD Level 0)
-
-ระบบ IPASS เป็น Process 0 เดียว แสดงเฉพาะขอบเขตและข้อมูลที่แลกเปลี่ยนกับผู้ใช้/ระบบภายนอก ไม่แสดงตารางหรือ process ย่อย
+## 1. Context Diagram (DFD Level 0)
 
 ```mermaid
 flowchart LR
@@ -44,40 +32,24 @@ flowchart LR
     L[AI Evaluation Service]
     P0(0 IPASS)
 
-    A -->|คำขอเข้าสู่ระบบและข้อมูลบัญชี/บทบาท| P0
-    P0 -->|ผลเข้าสู่ระบบ สถานะบัญชี และสิทธิ์| A
-    A -->|คำขอจัดการรายวิชา| P0
-    P0 -->|ผลจัดการรายวิชา| A
-    A -->|เงื่อนไขค้นประวัติกิจกรรม| P0
-    P0 -->|ประวัติกิจกรรมของระบบ| A
-
-    T -->|ข้อมูลกลุ่มเรียนและรายชื่อผู้เรียน| P0
-    P0 -->|รายชื่อและสถานะกลุ่มเรียน| T
-    T -->|ข้อมูลโจทย์ เวอร์ชัน ภาษา ไลบรารี และ test cases| P0
-    P0 -->|รายละเอียดและสถานะโจทย์| T
-    T -->|รายละเอียดสอบ กลุ่มเป้าหมาย โจทย์ และคะแนน| P0
-    P0 -->|สถานะสอบ รายชื่อผู้มีสิทธิ์ และผลคะแนน| T
-    T -->|คำสั่งตรวจทานหรือประกาศผล| P0
-
-    T -->|คำขอเข้าสู่ระบบ| P0
-    S -->|คำขอเข้าสู่ระบบและคำขอเข้าสอบ| P0
-    S -->|ซอร์สโค้ดและภาษาที่ใช้| P0
-    P0 -->|ผลเข้าสู่ระบบและสิทธิ์| T
-    P0 -->|ผลเข้าสู่ระบบและสิทธิ์| S
-    P0 -->|โจทย์ที่เปิดเผยและสถานะการส่ง| S
-    P0 -->|คะแนนและ feedback ที่ประกาศแล้ว| S
+    A -->|คำขอเข้าสู่ระบบและจัดการบทบาท| P0
+    P0 -->|ผลเข้าสู่ระบบและสถานะบัญชี| A
+    T -->|คำขอเข้าสู่ระบบและข้อมูลโจทย์/ข้อสอบ| P0
+    P0 -->|สถานะโจทย์ ข้อสอบ และผลคะแนน| T
+    S -->|ข้อมูลเข้าสู่ระบบ คำขอเข้าสอบ และซอร์สโค้ด| P0
+    P0 -->|ผลเข้าสู่ระบบ โจทย์ที่เปิดเผย และผลสอบ| S
 
     P0 -->|คำขอยืนยันตัวตน OAuth| G
-    G -->|ข้อมูลยืนยันตัวตนและบัญชี Google| P0
-    P0 -->|ซอร์สโค้ด ภาษา และ test cases| R
-    R -->|ผล compile/run และผลตรวจราย test case| P0
-    P0 -->|ซอร์สโค้ด หลักฐานผลทดสอบ และเกณฑ์ประเมิน| L
-    L -->|ผลประเมินคุณภาพและ feedback| P0
+    G -->|ข้อมูลยืนยันตัวตน Google| P0
+    P0 -->|ซอร์สโค้ดและชุดทดสอบที่ต้องใช้| R
+    R -->|ผล compile/run และผลทดสอบ| P0
+    P0 -->|ซอร์สโค้ดและเกณฑ์ประเมินที่อนุมัติ| L
+    L -->|ผลประเมินและ feedback| P0
 ```
 
-## 3. DFD Level 1
+## 2. DFD Level 1
 
-แผนภาพภาพรวมมี 7 process หลักตามกลุ่มงานของระบบ และใช้ Data Store D1–D7 ตาม schema
+Level 1 แตก Process 0 เป็น 5 กระบวนการ ใช้ Data Store D1–D6 ตาม entity ใน ERD ฉบับใหม่
 
 ```mermaid
 flowchart LR
@@ -88,421 +60,484 @@ flowchart LR
     R[Docker Code Runner]
     L[AI Evaluation Service]
 
-    P1(1.0 จัดการบัญชีและสิทธิ์)
-    P2(2.0 จัดการรายวิชาและกลุ่มเรียน)
-    P3(3.0 จัดการคลังโจทย์)
-    P4(4.0 จัดเตรียมและกำหนดการสอบ)
-    P5(5.0 ดำเนินการสอบและรับคำตอบ)
-    P6(6.0 ตรวจประเมินและประกาศผล)
-    P7(7.0 บันทึกและค้นประวัติเหตุการณ์)
+    P1(1.0 จัดการบัญชีและบทบาท)
+    P2(2.0 จัดการคลังโจทย์และสภาพแวดล้อม)
+    P3(3.0 จัดการข้อสอบและรายชื่อผู้มีสิทธิ์)
+    P4(4.0 ดำเนินการสอบและรันคำตอบ)
+    P5(5.0 ประเมินและประกาศผล)
 
-    D1[(D1 บัญชีและบทบาท)]
-    D2[(D2 รายวิชาและกลุ่มเรียน)]
-    D3[(D3 คลังโจทย์และ test cases)]
-    D4[(D4 การสอบและผู้เข้าสอบ)]
-    D5[(D5 คำตอบและผลรัน)]
-    D6[(D6 ผลประเมินและคะแนน)]
-    D7[(D7 ประวัติเหตุการณ์)]
+    D1@{ shape: datastore, label: "D1 บัญชีผู้ใช้และบทบาท" }
+    D2@{ shape: datastore, label: "D2 โจทย์ ภาษาโจทย์ ไลบรารี และ test cases" }
+    D3@{ shape: datastore, label: "D3 ภาษาที่ระบบรองรับ" }
+    D4@{ shape: datastore, label: "D4 ข้อสอบ โจทย์สอบ และรายชื่อผู้มีสิทธิ์" }
+    D5@{ shape: datastore, label: "D5 คำตอบและผลทดสอบรายกรณี" }
+    D6@{ shape: datastore, label: "D6 ผลประเมินและคะแนน" }
 
-    A -->|คำขอเข้าสู่ระบบและข้อมูลบัญชี/บทบาท| P1
-    P1 -->|ผลเข้าสู่ระบบ สถานะบัญชี และสิทธิ์| A
-    T -->|คำขอเข้าสู่ระบบ| P1
-    S -->|คำขอเข้าสู่ระบบ| P1
-    P1 -->|ผลเข้าสู่ระบบและสิทธิ์| T
-    P1 -->|ผลเข้าสู่ระบบและสิทธิ์| S
+    A -->|ข้อมูลเข้าสู่ระบบและคำสั่งจัดการบทบาท| P1
+    T -->|ข้อมูลเข้าสู่ระบบ| P1
+    S -->|ข้อมูลเข้าสู่ระบบ| P1
     P1 -->|คำขอ OAuth| G
     G -->|ข้อมูลยืนยันตัวตน| P1
-    P1 -->|บัญชีและบทบาทที่สร้างหรือแก้ไข| D1
-    D1 -->|บัญชีผู้ใช้และบทบาทปัจจุบัน| P1
+    P1 -->|บัญชีหรือบทบาทที่เพิ่ม/แก้ไข| D1
+    D1 -->|บัญชีและบทบาทปัจจุบัน| P1
+    P1 -->|ผลเข้าสู่ระบบและสิทธิ์| A
+    P1 -->|ผลเข้าสู่ระบบและสิทธิ์| T
+    P1 -->|ผลเข้าสู่ระบบและสิทธิ์| S
 
-    A -->|ข้อมูลรายวิชา| P2
-    T -->|ข้อมูลกลุ่มเรียนและรายชื่อผู้เรียน| P2
-    P2 -->|ผลจัดการรายวิชา| A
-    P2 -->|รายชื่อและสถานะกลุ่มเรียน| T
-    D1 -->|บัญชีผู้สอนและผู้เรียน| P2
-    P2 -->|รายวิชา กลุ่มเรียน ผู้สอน และการลงทะเบียนที่เปลี่ยนแปลง| D2
-    D2 -->|ข้อมูลรายวิชา กลุ่มเรียน และ roster ปัจจุบัน| P2
+    A -->|ข้อมูลภาษาและ runtime ที่เปิดใช้| P2
+    P2 -->|สถานะภาษาและ runtime| A
+    T -->|ข้อมูลโจทย์ ภาษา ไลบรารี และ test cases| P2
+    D1 -->|ข้อมูลผู้สร้างโจทย์| P2
+    D3 -->|รายการภาษาและ runtime ที่เปิดใช้| P2
+    P2 -->|โจทย์ ภาษา ไลบรารี และ test cases ที่บันทึก| D2
+    D2 -->|ข้อมูลคลังโจทย์ปัจจุบัน| P2
+    P2 -->|ข้อมูลภาษาและ runtime ที่เพิ่ม/แก้ไข| D3
+    P2 -->|รายละเอียดและสถานะโจทย์| T
 
-    T -->|โจทย์ เวอร์ชัน ภาษา ไลบรารี และ test cases| P3
-    P3 -->|รายละเอียดและสถานะโจทย์| T
-    D1 -->|ข้อมูลผู้สร้างโจทย์| P3
-    P3 -->|โจทย์ เวอร์ชัน ภาษา ไลบรารี และ test cases ที่บันทึก| D3
-    D3 -->|โจทย์และเวอร์ชันปัจจุบัน| P3
+    T -->|รายละเอียดข้อสอบ โจทย์ คะแนน และรายชื่อผู้สอบ| P3
+    D1 -->|บัญชีและข้อมูลผู้เรียน| P3
+    D2 -->|โจทย์และ test cases ที่เลือกได้| P3
+    D3 -->|ภาษาและ runtime ของโจทย์| P3
+    P3 -->|ข้อสอบ โจทย์สอบ และรายชื่อผู้มีสิทธิ์| D4
+    D4 -->|ข้อมูลข้อสอบและรายชื่อปัจจุบัน| P3
+    P3 -->|สถานะข้อสอบและรายชื่อผู้มีสิทธิ์| T
 
-    T -->|รายละเอียดสอบ กลุ่มเป้าหมาย โจทย์ และคะแนน| P4
-    P4 -->|สถานะสอบและรายชื่อผู้มีสิทธิ์| T
-    D1 -->|บัญชีผู้สร้างการสอบ| P4
-    D2 -->|กลุ่มเรียนและสมาชิก| P4
-    D3 -->|โจทย์และเวอร์ชันที่เผยแพร่| P4
-    P4 -->|กำหนดการ กลุ่มเป้าหมาย ผู้เข้าสอบ และโจทย์สอบ| D4
-    D4 -->|รายละเอียดสอบและรายชื่อผู้มีสิทธิ์ปัจจุบัน| P4
+    S -->|คำขอเข้าสอบและซอร์สโค้ด| P4
+    D1 -->|บัญชีและสถานะผู้สอบ| P4
+    D2 -->|โจทย์ที่เปิดเผยและชุดทดสอบ| P4
+    D3 -->|ภาษาและ runtime ที่ใช้ส่งคำตอบ| P4
+    D4 -->|สถานะข้อสอบ โจทย์สอบ และสิทธิ์ผู้สอบ| P4
+    P4 -->|submission และผลทดสอบรายกรณี| D5
+    D5 -->|ประวัติคำตอบและสถานะการรัน| P4
+    P4 -->|ซอร์สโค้ด ภาษา และชุดทดสอบ| R
+    R -->|ผล compile/run และ verdict ราย test case| P4
+    P4 -->|โจทย์ที่เปิดเผยและสถานะ submission| S
 
-    S -->|คำขอเข้าสอบ| P5
-    P5 -->|โจทย์ที่เปิดเผยและสถานะการส่ง| S
-    S -->|ซอร์สโค้ดและภาษาที่ใช้| P5
-    D1 -->|บัญชีและข้อมูลผู้สอบ| P5
-    D3 -->|statement ภาษา และ test cases| P5
-    D4 -->|เวลา สิทธิ์ และโจทย์สอบ| P5
-    P5 -->|submission และผลตรวจราย test case| D5
-    D5 -->|สถานะและประวัติ attempt| P5
-    P5 -->|ซอร์สโค้ด ภาษา และ test cases| R
-    R -->|ผล compile/run และผลราย test case| P5
-
-    T -->|คำสั่งตรวจทานหรือประกาศผล| P6
-    D3 -->|คะแนน test cases และเกณฑ์ประเมิน| P6
-    D4 -->|คะแนนเต็มและสถานะเผยแพร่| P6
-    D5 -->|ซอร์สโค้ดและผลทดสอบ| P6
-    P6 -->|ซอร์สโค้ด หลักฐาน และเกณฑ์ประเมิน| L
-    L -->|ผลประเมินคุณภาพและ feedback| P6
-    P6 -->|ผลประเมินและคะแนนรายข้อ| D6
-    D6 -->|ผลประเมินเดิมและคะแนนที่คำนวณ| P6
-    P6 -->|สถานะและเวลาประกาศผล| D4
-    P6 -->|คะแนนและ feedback| T
-    P6 -->|คะแนนและ feedback ที่ประกาศแล้ว| S
-
-    P1 -->|เหตุการณ์บัญชีและสิทธิ์| P7
-    P2 -->|เหตุการณ์รายวิชาและกลุ่มเรียน| P7
-    P3 -->|เหตุการณ์คลังโจทย์| P7
-    P4 -->|เหตุการณ์จัดสอบ| P7
-    P5 -->|เหตุการณ์เข้าสอบและส่งคำตอบ| P7
-    P6 -->|เหตุการณ์ตรวจและประกาศผล| P7
-    A -->|เงื่อนไขค้นประวัติกิจกรรม| P7
-    P7 -->|ประวัติกิจกรรมของระบบ| A
-    P7 -->|เหตุการณ์ที่จัดรูปแบบแล้ว| D7
-    D7 -->|ประวัติเหตุการณ์ตามเงื่อนไขค้น| P7
+    T -->|คำสั่งตรวจทานหรือประกาศผล| P5
+    D2 -->|โจทย์ เกณฑ์ประเมิน และคะแนน test cases| P5
+    D4 -->|คะแนนเต็มและสถานะข้อสอบ| P5
+    D5 -->|ซอร์สโค้ดและผลทดสอบ| P5
+    P5 -->|ซอร์สโค้ดและเกณฑ์ประเมิน| L
+    L -->|ผลประเมินคุณภาพและ feedback| P5
+    P5 -->|ผลประเมิน คะแนน และ feedback| D6
+    D6 -->|คะแนนและผลประเมินที่บันทึก| P5
+    P5 -->|คะแนนและ feedback สำหรับตรวจทาน| T
+    P5 -->|ผลสอบที่ประกาศแล้ว| S
 ```
 
-## 4. DFD Level 2
+## 3. DFD Level 2
 
-Level 2 ต่อไปนี้แตก process 1.0–6.0 ที่มีหลายขั้นตอน ข้อมูลที่ข้ามขอบเขตของ process แม่ยังคงทิศทางและความหมายเดิมจาก Level 1
+แผนภาพทั้งหมดอยู่ในไฟล์นี้และแยกหนึ่งแผนภาพต่อหนึ่ง process ย่อย แต่ละแผนภาพแสดง process เดียว พร้อมเส้นข้อมูลเข้า/ออกโดยตรง ส่วนข้อมูลที่เชื่อมกับ process ย่อยอื่นระบุไว้ใต้แผนภาพนั้น
 
-### 4.1 Level 2 ของ Process 1.0 — จัดการบัญชีและสิทธิ์
+### Process 1.0 — จัดการบัญชีและบทบาท
+
+#### Process 1.1 — รับข้อมูลเข้าสู่ระบบ
+
+แผนภาพนี้แสดงเฉพาะ process 1.1 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
 
 ```mermaid
 flowchart LR
-    A[Admin]
-    T[Teacher]
-    S[Student]
-    G[Google Identity Provider]
-    D1[(D1 บัญชีและบทบาท)]
-    P11(1.1 ยืนยันตัวตนผ่าน Google)
-    P12(1.2 ตรวจสอบและจัดการบัญชีผู้ใช้)
-    P13(1.3 กำหนดและตรวจสอบบทบาท)
-
-    A -->|คำขอเข้าสู่ระบบ| P11
-    T -->|คำขอเข้าสู่ระบบ| P11
-    S -->|คำขอเข้าสู่ระบบ| P11
-    P11 -->|คำขอ OAuth| G
+A[Admin]
+T[Teacher]
+S[Student]
+G[Google Identity Provider]
+P11(1.1 รับข้อมูลเข้าสู่ระบบ)
+    A -->|อีเมล/รหัสผ่านหรือคำขอ Google| P11
+    T -->|อีเมล/รหัสผ่านหรือคำขอ Google| P11
+    S -->|อีเมล/รหัสผ่านหรือคำขอ Google| P11
+    P11 -->|คำขอ OAuth เมื่อเลือก Google| G
     G -->|ข้อมูลยืนยันตัวตน| P11
-    P11 -->|ข้อมูลผู้ใช้ที่ยืนยันแล้ว| P12
+```
+
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- **ส่งให้ 1.2**: ข้อมูลเข้าสู่ระบบหรือ Google subject
+
+#### Process 1.2 — ยืนยันตัวตนและค้น/ปรับบัญชี
+
+แผนภาพนี้แสดงเฉพาะ process 1.2 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
+
+```mermaid
+flowchart LR
+D1@{ shape: datastore, label: "D1 users และ roles" }
+P12(1.2 ยืนยันตัวตนและค้น/ปรับบัญชี)
     D1 -->|บัญชีผู้ใช้และสถานะปัจจุบัน| P12
-    P12 -->|บัญชีใหม่หรือข้อมูลบัญชีที่แก้ไข| D1
-    P12 -->|บัญชีที่ตรวจสอบแล้ว| P13
-    A -->|ข้อมูลบทบาทที่ต้องกำหนด| P13
-    D1 -->|บทบาทปัจจุบันของผู้ใช้| P13
+    P12 -->|บัญชีใหม่/ข้อมูลบัญชีและเวลาเข้าสู่ระบบ| D1
+```
+
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- **รับจาก 1.1**: ข้อมูลเข้าสู่ระบบหรือ Google subject
+- **ส่งให้ 1.3**: บัญชีที่ยืนยันแล้ว
+
+#### Process 1.3 — ตรวจสอบบทบาทและสิทธิ์
+
+แผนภาพนี้แสดงเฉพาะ process 1.3 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
+
+```mermaid
+flowchart LR
+D1@{ shape: datastore, label: "D1 users และ roles" }
+A[Admin]
+T[Teacher]
+S[Student]
+P13(1.3 ตรวจสอบบทบาทและสิทธิ์)
+    D1 -->|บทบาทที่ผูกกับบัญชี| P13
+    A -->|คำสั่งกำหนดหรือแก้บทบาท| P13
     P13 -->|บทบาทที่กำหนดหรือแก้ไข| D1
-    P13 -->|ผลเข้าสู่ระบบ สถานะบัญชี และสิทธิ์| A
+    P13 -->|ผลเข้าสู่ระบบและสิทธิ์| A
     P13 -->|ผลเข้าสู่ระบบและสิทธิ์| T
     P13 -->|ผลเข้าสู่ระบบและสิทธิ์| S
 ```
 
-### 4.2 Level 2 ของ Process 2.0 — จัดการรายวิชาและกลุ่มเรียน
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- **รับจาก 1.2**: บัญชีที่ยืนยันแล้ว
+
+### Process 2.0 — จัดการคลังโจทย์และสภาพแวดล้อม
+
+#### Process 2.1 — สร้าง/แก้ไขข้อมูลโจทย์
+
+แผนภาพนี้แสดงเฉพาะ process 2.1 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
 
 ```mermaid
 flowchart LR
-    A[Admin]
-    T[Teacher]
-    D1[(D1 บัญชีและบทบาท)]
-    D2[(D2 รายวิชาและกลุ่มเรียน)]
-    P21(2.1 จัดการข้อมูลรายวิชา)
-    P22(2.2 จัดการข้อมูลกลุ่มเรียน)
-    P23(2.3 มอบหมายผู้สอนและลงทะเบียนผู้เรียน)
-
-    A -->|ข้อมูลรายวิชา| P21
-    D2 -->|รายวิชาปัจจุบัน| P21
-    P21 -->|ข้อมูลรายวิชาที่เพิ่มหรือแก้ไข| D2
-    P21 -->|ผลจัดการรายวิชา| A
-    T -->|ข้อมูลกลุ่มเรียน| P22
-    D2 -->|รายวิชาและกลุ่มเรียนปัจจุบัน| P22
-    P22 -->|ข้อมูลกลุ่มเรียนที่เพิ่มหรือแก้ไข| D2
-    P22 -->|ข้อมูลกลุ่มเรียนสำหรับกำหนด roster| P23
-    T -->|คำขอมอบหมายผู้สอนและลงทะเบียนผู้เรียน| P23
-    D1 -->|บัญชีผู้สอนและผู้เรียน| P23
-    P23 -->|ผู้สอนประจำกลุ่มและสถานะ enrollment| D2
-    D2 -->|รายชื่อผู้เรียนและสถานะ enrollment| P23
-    P23 -->|รายชื่อและสถานะกลุ่มเรียน| T
+T[Teacher]
+D1@{ shape: datastore, label: "D1 users และ roles" }
+D2@{ shape: datastore, label: "D2 problems, problem_languages, problem_libraries, test_cases" }
+P21(2.1 สร้าง/แก้ไขข้อมูลโจทย์)
+    T -->|ชื่อ หมวดหมู่ statement และรายละเอียดโจทย์| P21
+    D1 -->|บัญชีผู้สอนและสิทธิ์จัดการโจทย์| P21
+    P21 -->|โจทย์และ reference solution| D2
 ```
 
-### 4.3 Level 2 ของ Process 3.0 — จัดการคลังโจทย์
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- ไม่มีเส้นข้อมูลโดยตรงไปยัง process ย่อยอื่น
+
+#### Process 2.2 — กำหนดภาษาและไลบรารี
+
+แผนภาพนี้แสดงเฉพาะ process 2.2 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
 
 ```mermaid
 flowchart LR
-    T[Teacher]
-    D1[(D1 บัญชีและบทบาท)]
-    D3[(D3 คลังโจทย์และ test cases)]
-    P31(3.1 สร้างและแก้ไขข้อมูลโจทย์)
-    P32(3.2 สร้างเวอร์ชันและกำหนดรูปแบบการรัน)
-    P33(3.3 จัดการ test cases และเผยแพร่เวอร์ชัน)
-
-    T -->|โจทย์และหมวดหมู่| P31
-    D1 -->|ข้อมูลผู้สร้าง| P31
-    P31 -->|ข้อมูลโจทย์| D3
-    D3 -->|โจทย์ปัจจุบัน| P32
-    T -->|statement constraints และตัวอย่าง| P32
-    P32 -->|เวอร์ชัน ภาษา และไลบรารี| D3
-    D3 -->|เวอร์ชันโจทย์| P33
-    T -->|ข้อมูล test case และคำสั่งเผยแพร่| P33
-    P33 -->|test cases และสถานะเผยแพร่| D3
-    P33 -->|รายละเอียดและสถานะโจทย์| T
+D2@{ shape: datastore, label: "D2 problems, problem_languages, problem_libraries, test_cases" }
+A[Admin]
+D3@{ shape: datastore, label: "D3 languages" }
+T[Teacher]
+P22(2.2 กำหนดภาษาและไลบรารี)
+    D2 -->|โจทย์ปัจจุบัน| P22
+    A -->|เพิ่ม/แก้ภาษา เวอร์ชัน และ Docker image| P22
+    D3 -->|ภาษา เวอร์ชัน และ Docker image ที่เปิดใช้| P22
+    T -->|ภาษาอ้างอิง ภาษาอนุญาต และ library policy| P22
+    P22 -->|การกำหนดภาษาและไลบรารีต่อโจทย์| D2
+    P22 -->|ข้อมูลภาษาและ runtime ที่เพิ่ม/แก้ไข| D3
+    P22 -->|สถานะการตั้งค่าภาษาและ runtime| A
 ```
 
-### 4.4 Level 2 ของ Process 4.0 — จัดเตรียมและกำหนดการสอบ
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- ไม่มีเส้นข้อมูลโดยตรงไปยัง process ย่อยอื่น
+
+#### Process 2.3 — จัดการ test cases และเผยแพร่โจทย์
+
+แผนภาพนี้แสดงเฉพาะ process 2.3 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
 
 ```mermaid
 flowchart LR
-    T[Teacher]
-    D1[(D1 บัญชีและบทบาท)]
-    D2[(D2 รายวิชาและกลุ่มเรียน)]
-    D3[(D3 คลังโจทย์และ test cases)]
-    D4[(D4 การสอบและผู้เข้าสอบ)]
-    P41(4.1 กำหนดชื่อสอบและช่วงเวลา)
-    P42(4.2 เลือกกลุ่มเรียนและจัดรายชื่อผู้เข้าสอบ)
-    P43(4.3 เลือกโจทย์ คะแนน และลำดับข้อ)
-    P44(4.4 ตรวจสอบและบันทึกการสอบ)
-
-    T -->|ชื่อสอบ คำอธิบาย และช่วงเวลา| P41
-    D1 -->|บัญชีผู้สร้าง| P41
-    P41 -->|รายละเอียดการสอบ| P44
-    T -->|กลุ่มเรียนหรือรายชื่อผู้เข้าสอบ| P42
-    D2 -->|กลุ่มเรียน ผู้สอน และรายชื่อนักศึกษา| P42
-    P42 -->|กลุ่มเรียนและรายชื่อผู้มีสิทธิ์| P44
-    T -->|โจทย์ คะแนน และลำดับข้อ| P43
-    D3 -->|โจทย์เวอร์ชันที่เผยแพร่| P43
-    P43 -->|รายการโจทย์สอบและคะแนนเต็ม| P44
-    P44 -->|ข้อสอบและรายชื่อผู้เข้าสอบ| D4
-    D4 -->|สถานะการสอบและผู้มีสิทธิ์| P44
-    P44 -->|สถานะสอบและรายชื่อผู้มีสิทธิ์| T
+D2@{ shape: datastore, label: "D2 problems, problem_languages, problem_libraries, test_cases" }
+T[Teacher]
+P23(2.3 จัดการ test cases และเผยแพร่โจทย์)
+    D2 -->|โจทย์และข้อกำหนดปัจจุบัน| P23
+    T -->|test cases และคำสั่งเผยแพร่| P23
+    P23 -->|ข้อมูล test cases และสถานะโจทย์| D2
+    P23 -->|รายละเอียดและสถานะโจทย์| T
 ```
 
-### 4.5 Level 2 ของ Process 5.0 — ดำเนินการสอบและรับคำตอบ
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- ไม่มีเส้นข้อมูลโดยตรงไปยัง process ย่อยอื่น
+
+### Process 3.0 — จัดการข้อสอบและรายชื่อผู้มีสิทธิ์
+
+#### Process 3.1 — กำหนดรายละเอียดข้อสอบ
+
+แผนภาพนี้แสดงเฉพาะ process 3.1 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
 
 ```mermaid
 flowchart LR
-    S[Student]
-    R[Docker Code Runner]
-    D1[(D1 บัญชีและบทบาท)]
-    D3[(D3 คลังโจทย์และ test cases)]
-    D4[(D4 การสอบและผู้เข้าสอบ)]
-    D5[(D5 คำตอบและผลรัน)]
-    P51(5.1 ตรวจสถานะสอบและสิทธิ์ผู้สอบ)
-    P52(5.2 แสดงข้อสอบและโจทย์ที่เปิดเผย)
-    P53(5.3 รับและบันทึกซอร์สโค้ด)
-    P54(5.4 ส่งงานรันและบันทึกผลทดสอบ)
-
-    S -->|คำขอเข้าสอบ| P51
-    D1 -->|บัญชีผู้สอบ| P51
-    D4 -->|ช่วงเวลาสอบและสถานะสิทธิ์| P51
-    P51 -->|สถานะการเข้าสอบ| S
-    P51 -->|สิทธิ์และข้อสอบที่เปิดได้| P52
-    D4 -->|รายการโจทย์ คะแนน และลำดับข้อ| P52
-    D3 -->|statement ตัวอย่าง และภาษาที่อนุญาต| P52
-    P52 -->|โจทย์ที่เปิดเผย| S
-    S -->|ซอร์สโค้ด ภาษา และข้อสอบที่เลือก| P53
-    D5 -->|สถานะและเลข attempt ล่าสุด| P53
-    P53 -->|submission และ attempt| D5
-    P53 -->|ข้อมูล submission สำหรับประมวลผล| P54
-    D3 -->|hidden/public test cases และข้อกำหนดการรัน| P54
-    P54 -->|ซอร์สโค้ด ภาษา และ test cases| R
-    R -->|ผล compile/run และ verdict ราย test case| P54
-    P54 -->|ผลตรวจราย test case และสถานะ submission| D5
-    P54 -->|สถานะรับคำตอบและผลตรวจ| S
+T[Teacher]
+P31(3.1 กำหนดรายละเอียดข้อสอบ)
+    T -->|ชื่อ คำอธิบาย room code และช่วงเวลา| P31
 ```
 
-### 4.6 Level 2 ของ Process 6.0 — ตรวจประเมินและประกาศผล
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- **ส่งให้ 3.4**: รายละเอียดข้อสอบและนโยบายการแสดงผล
+
+#### Process 3.2 — เลือกโจทย์ คะแนน และภาษา
+
+แผนภาพนี้แสดงเฉพาะ process 3.2 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
 
 ```mermaid
 flowchart LR
-    T[Teacher]
-    S[Student]
-    L[AI Evaluation Service]
-    D3[(D3 คลังโจทย์และเกณฑ์ประเมิน)]
-    D4[(D4 การสอบและสถานะเผยแพร่)]
-    D5[(D5 คำตอบและผลรัน)]
-    D6[(D6 ผลประเมินและคะแนน)]
-    P61(6.1 รวบรวมผลทดสอบของคำตอบ)
-    P62(6.2 ประเมินคุณภาพคำตอบ)
-    P63(6.3 คำนวณคะแนนรายข้อและคะแนนรวม)
-    P64(6.4 ตรวจทานและประกาศผล)
-
-    D5 -->|ซอร์สโค้ด submission และผล verdict| P61
-    D3 -->|น้ำหนักคะแนนและเกณฑ์ test case| P61
-    P61 -->|หลักฐานคำตอบและผลทดสอบ| P62
-    P61 -->|คะแนนจาก test cases| P63
-    D3 -->|statement และ semantic threshold| P62
-    P62 -->|ซอร์สโค้ด หลักฐาน และเกณฑ์ประเมิน| L
-    L -->|algorithm pass quality score และ feedback| P62
-    P62 -->|ผลประเมินและ rubric result| D6
-    P62 -->|คะแนนคุณภาพและ feedback| P63
-    D4 -->|คะแนนเต็มและสถานะการสอบ| P63
-    P63 -->|คะแนน test case คะแนนคุณภาพ และคะแนนรวม| D6
-    P63 -->|คะแนนรอตรวจทาน| P64
-    T -->|คำสั่งตรวจทานหรือประกาศผล| P64
-    D6 -->|คะแนนและ feedback| P64
-    D4 -->|สถานะเผยแพร่ผล| P64
-    P64 -->|เวลาประกาศผลและสถานะสอบ| D4
-    P64 -->|คะแนนและ feedback ที่ประกาศแล้ว| S
-    P64 -->|สรุปคะแนนและสถานะประกาศผล| T
+T[Teacher]
+D2@{ shape: datastore, label: "D2 problems และ problem_languages" }
+D3@{ shape: datastore, label: "D3 languages" }
+P32(3.2 เลือกโจทย์ คะแนน และภาษา)
+    T -->|โจทย์ที่เลือก คะแนน และลำดับข้อ| P32
+    D2 -->|โจทย์ที่เผยแพร่และภาษาที่ใช้ได้| P32
+    D3 -->|ภาษาและ runtime ที่เปิดใช้| P32
 ```
 
-## 5. Data Dictionary
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
 
-### 5.1 External Entity Description
+- **ส่งให้ 3.4**: รายการโจทย์สอบและคะแนนเต็ม
 
-| ID | External Entity | รายละเอียด | Data Flow จาก Entity เข้า IPASS | Data Flow จาก IPASS ไป Entity |
-|---|---|---|---|---|
-| E1 | Admin | ผู้ดูแลบัญชี บทบาท รายวิชา และตรวจสอบกิจกรรม | คำขอเข้าสู่ระบบ ข้อมูลบัญชี/บทบาท ข้อมูลรายวิชา เงื่อนไขค้น audit | ผลเข้าสู่ระบบ ผลจัดการบัญชีและรายวิชา สถานะสิทธิ์ ประวัติกิจกรรม |
-| E2 | Teacher | ผู้สอนที่จัดการชั้นเรียน โจทย์ การสอบ และผล | ข้อมูลกลุ่มเรียน โจทย์ เวอร์ชัน test cases รายละเอียดสอบ คำสั่งประกาศผล | รายชื่อผู้เรียน สถานะโจทย์/สอบ ผู้เข้าสอบ คะแนนและ feedback |
-| E3 | Student | ผู้เข้าสอบและส่งคำตอบ | คำขอเข้าสู่ระบบ คำขอเข้าสอบ ซอร์สโค้ด ภาษา | ผลเข้าสู่ระบบ สิทธิ์สอบ โจทย์ที่เปิดเผย สถานะส่ง คะแนนที่ประกาศ |
-| E4 | Google Identity Provider | บริการยืนยันตัวตน Google ภายนอก | token/ข้อมูลยืนยันตัวตน เช่น Google subject และ email | คำขอ OAuth จาก IPASS |
-| E5 | Docker Code Runner | บริการแยกสำหรับ compile/run โค้ดและตรวจ test cases | ผล compile/run, verdict, stdout/stderr, exit code, runtime และ memory | ซอร์สโค้ด ภาษา runtime และ test cases |
-| E6 | AI Evaluation Service | บริการประเมินคุณภาพคำตอบจาก rubric | algorithm pass, quality score, rubric result และ feedback | ซอร์สโค้ด ผลทดสอบ statement และเกณฑ์ประเมิน |
+#### Process 3.3 — กำหนดรายชื่อผู้มีสิทธิ์
 
-### 5.2 Data Store Description
+แผนภาพนี้แสดงเฉพาะ process 3.3 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
 
-| ID | Data Store | ตารางใน schema | โครงสร้างข้อมูลหลัก |
-|---|---|---|---|
-| D1 | บัญชีและบทบาท | `app_users`, `roles`, `user_roles` | ผู้ใช้: `id`, `student_no`, `email`, `email_verified_at`, `google_sub`, `full_name`, `status`, `created_at`, `updated_at`, `last_login_at`; บทบาท: `name`; การกำหนดบทบาท: `user_id`, `role_name`, `assigned_by`, `assigned_at` |
-| D2 | รายวิชาและกลุ่มเรียน | `courses`, `course_sections`, `section_teachers`, `enrollments` | รายวิชา: `course_code`, `title`, `description`, `created_by`; กลุ่มเรียน: `course_id`, `section_code`, `academic_year`, `semester`; ผู้สอนประจำกลุ่ม: `section_id`, `teacher_id`; การลงทะเบียน: `section_id`, `student_id`, `status`, `joined_at` |
-| D3 | คลังโจทย์และ test cases | `problems`, `problem_versions`, `problem_version_languages`, `problem_allowed_libraries`, `test_cases` | โจทย์: `title`, `category`, `status`, `created_by`; เวอร์ชัน: `version_no`, `statement`, `constraints_text`, `input_description`, `output_description`, `examples`, `library_policy`, `semantic_threshold`, `status`; ภาษา/runtime และไลบรารี; test case: `input_data`, `expected_output`, `visibility`, `required`, `score_weight`, `order_no` |
-| D4 | การสอบและผู้เข้าสอบ | `exams`, `exam_sections`, `exam_participants`, `exam_problems` | การสอบ: `title`, `description`, `opens_at`, `closes_at`, `status`, `allow_past_review`, `leaderboard_enabled`, `room_code_hash`, `results_published_at`; กลุ่มเรียนที่สอบ; ผู้เข้าสอบและสถานะ; โจทย์ คะแนน `points`, `quality_points`, `order_no` |
-| D5 | คำตอบและผลรัน | `submissions`, `submission_test_results` | submission: `exam_id`, `exam_participant_id`, `exam_problem_id`, `problem_version_id`, `attempt_no`, `source_code`, `language`, `runtime_version`, `status`, `submitted_at`, `graded_at`; ผลราย test case: `test_case_id`, `verdict`, `passed`, `exact_match`, `semantic_score`, `stdout`, `stderr`, `exit_code`, `runtime_ms`, `memory_kb`, `checked_at` |
-| D6 | ผลประเมินและคะแนน | `submission_assessments`, `exam_problem_results` | AI assessment: `algorithm_pass`, `quality_score`, `rubric_result`, `feedback`, `model_id`, `prompt_version`, `evaluated_at`; คะแนนรายข้อ: `selected_submission_id`, `testcase_score`, `quality_score`, `final_score`, `is_pass`, `graded_at` |
-| D7 | ประวัติเหตุการณ์ | `audit_events` | `actor_user_id`, `action`, `entity_type`, `entity_id`, `details`, `occurred_at` |
+```mermaid
+flowchart LR
+T[Teacher]
+D1@{ shape: datastore, label: "D1 users" }
+P33(3.3 กำหนดรายชื่อผู้มีสิทธิ์)
+    T -->|รหัสผู้เรียนหรืออีเมลที่อนุญาต| P33
+    D1 -->|บัญชีผู้เรียนที่ตรงกับรายชื่อ| P33
+```
 
-### 5.3 Data Flow Description and Data Structure
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
 
-| ชื่อ Data Flow | Source | Destination | โครงสร้างข้อมูล |
-|---|---|---|---|
-| คำขอเข้าสู่ระบบ | Admin / Teacher / Student | Process 1.0 | OAuth authorization request และข้อมูลผู้ใช้ที่จำเป็นสำหรับเริ่ม login |
-| คำขอ OAuth | Process 1.0 | Google Identity Provider | OAuth client request และ redirect/callback context |
-| ข้อมูลยืนยันตัวตน | Google Identity Provider | Process 1.0 | Google subject (`sub`), email, สถานะ email verified และ ID token |
-| ข้อมูลบัญชีและบทบาท | Admin | Process 1.0 | `email`, `student_no`, `full_name`, `status`, role ที่กำหนด และผู้กำหนดบทบาท |
-| ผลเข้าสู่ระบบ สถานะบัญชี และสิทธิ์ | Process 1.0 | Admin / Teacher / Student | ผลตรวจสถานะบัญชีและ role ที่ผูกกับผู้ใช้ |
-| บัญชีผู้ใช้และบทบาทปัจจุบัน | Data Store D1 | Process 1.0 | ผู้ใช้ที่ค้นด้วย email/Google subject, account status และ role ที่กำหนด |
-| บัญชีและบทบาทที่สร้างหรือแก้ไข | Process 1.0 | Data Store D1 | ฟิลด์บัญชีผู้ใช้และการกำหนด role ที่บันทึก |
-| ข้อมูลรายวิชา | Admin | Process 2.0 | `course_code`, `title`, `description` |
-| ข้อมูลกลุ่มเรียนและผู้สอน | Teacher | Process 2.0 | `course_id`, `section_code`, `academic_year`, `semester`, ผู้สอนที่มอบหมาย |
-| ข้อมูลผู้เรียนสำหรับลงทะเบียน | Teacher | Process 2.0 | ผู้เรียน/student number และกลุ่มเรียนที่ลงทะเบียน |
-| ผลจัดการรายวิชา | Process 2.0 | Admin | รายวิชาและสถานะการบันทึก |
-| รายชื่อและสถานะกลุ่มเรียน | Process 2.0 | Teacher | ผู้สอน ผู้เรียน student number ชื่อ email และสถานะ enrollment |
-| ข้อมูลบัญชีสำหรับผูกกับรายวิชา | Data Store D1 | Process 2.0 | รหัสผู้ใช้ ชื่อ email และบทบาท teacher/student |
-| ข้อมูลรายวิชาและกลุ่มเรียน | Data Store D2 | Process 2.0 | รหัส/ชื่อรายวิชา กลุ่มเรียน ปีการศึกษา ภาคเรียน ผู้สอน และ roster |
-| รายวิชา กลุ่มเรียน ผู้สอน และการลงทะเบียนที่เปลี่ยนแปลง | Process 2.0 | Data Store D2 | ข้อมูล course, section, teacher assignment และ enrollment ที่เพิ่ม/แก้สถานะ |
-| ข้อมูลโจทย์ เวอร์ชัน และข้อกำหนด | Teacher | Process 3.0 | ชื่อ หมวด statement constraints input/output description examples ภาษา runtime และไลบรารี |
-| ข้อมูล test case | Teacher | Process 3.0 | `input_data`, `expected_output`, `visibility`, `required`, `score_weight`, `order_no` |
-| ข้อมูลผู้สร้างโจทย์ | Data Store D1 | Process 3.0 | `app_users.id` และชื่อผู้สร้าง |
-| โจทย์และเวอร์ชันที่บันทึก | Data Store D3 | Process 3.0 | โจทย์ เวอร์ชัน สถานะ ภาษา runtime ไลบรารี และ test cases |
-| โจทย์ เวอร์ชัน ภาษา ไลบรารี และ test cases ที่บันทึก | Process 3.0 | Data Store D3 | ข้อมูลโจทย์/เวอร์ชัน การอนุญาตภาษา/ไลบรารี และ test case ที่สร้างหรือแก้ไข |
-| รายละเอียดและสถานะโจทย์ | Process 3.0 | Teacher | รายละเอียดเวอร์ชัน test cases ที่กำหนด และสถานะ draft/published/archived |
-| รายละเอียดและกำหนดการสอบ | Teacher | Process 4.0 | ชื่อ คำอธิบาย เวลาเปิด/ปิด และนโยบายสอบ |
-| กลุ่มเป้าหมายและรายชื่อผู้เข้าสอบ | Teacher | Process 4.0 | `section_id`, รายชื่อนักศึกษา หรือการเพิ่ม/ถอนผู้เข้าสอบ |
-| รายการโจทย์สอบ คะแนน และลำดับ | Teacher | Process 4.0 | problem version, `points`, `quality_points`, `order_no` |
-| ข้อมูลกลุ่มเรียนและสมาชิก | Data Store D2 | Process 4.0 | รายวิชา กลุ่มเรียน ผู้สอน roster และสถานะ enrollment |
-| โจทย์ที่เผยแพร่ | Data Store D3 | Process 4.0 | โจทย์ เวอร์ชัน ภาษาและสถานะเผยแพร่ |
-| ข้อสอบ ผู้เข้าสอบ และคะแนนเต็ม | Data Store D4 | Process 4.0 | กำหนดการสอบ exam sections participants และ exam problems |
-| กำหนดการ กลุ่มเป้าหมาย ผู้เข้าสอบ และโจทย์สอบ | Process 4.0 | Data Store D4 | `exams`, `exam_sections`, `exam_participants`, `exam_problems` ที่สร้างหรือแก้ไข |
-| สถานะสอบและรายชื่อผู้มีสิทธิ์ | Process 4.0 | Teacher | สถานะสอบ ช่วงเวลา และผู้เข้าสอบ eligible/withdrawn |
-| คำขอเข้าสอบ | Student | Process 5.0 | ผู้ใช้ exam id เวลา และคำขอเปิดข้อสอบ |
-| โจทย์ที่เปิดเผยและสถานะการส่ง | Process 5.0 | Student | statement, constraints, input/output description, examples, public test data, ภาษาที่อนุญาต และสถานะ submission; ไม่มี hidden test data |
-| ซอร์สโค้ดที่ส่ง | Student | Process 5.0 | exam, participant, exam problem, source code, language และ runtime version |
-| ข้อมูลบัญชีและผู้สอบ | Data Store D1 | Process 5.0 | user id, student number, email, ชื่อและสถานะบัญชี |
-| ตารางสอบ สิทธิ์ และโจทย์สอบ | Data Store D4 | Process 5.0 | opens/closes time, exam status, participant status, problem version และลำดับข้อ |
-| ข้อกำหนดโจทย์และ test cases | Data Store D3 | Process 5.0 | statement, allowed language/runtime และ test case ตาม visibility |
-| สถานะ/ประวัติ attempt | Data Store D5 | Process 5.0 | submission id, attempt number, เวลาส่ง และสถานะ |
-| Submission และผลตรวจราย test case | Process 5.0 | Data Store D5 | submission, attempt, verdict, passed, output/error และ runtime/memory ที่วัดได้ |
-| งานประมวลผลโค้ด | Process 5.0 | Docker Code Runner | source code, language/runtime, test case input/expected output และข้อกำหนด runtime |
-| ผลการประมวลผล | Docker Code Runner | Process 5.0 | verdict, passed, exact match, stdout, stderr, exit code, runtime, memory และเวลาตรวจ |
-| Submission และผลตรวจราย test case | Process 5.0 | Data Store D5 | submission/attempt และผลทดสอบที่คืนจาก runner |
-| คำสั่งตรวจทานหรือประกาศผล | Teacher | Process 6.0 | exam id, คำสั่ง review/publish และสถานะอนุมัติของผู้สอน |
-| คำตอบและผลทดสอบ | Data Store D5 | Process 6.0 | source code, attempts, verdict, pass, exact match, stdout/stderr และ runtime/memory ที่ตรวจวัดได้ |
-| เกณฑ์และคะแนน test cases | Data Store D3 | Process 6.0 | expected output, visibility, required, score weight และ semantic threshold |
-| คะแนนเต็มและสถานะเผยแพร่ | Data Store D4 | Process 6.0 | exam problem points, quality points, exam status และ `results_published_at` |
-| หลักฐานและเกณฑ์ประเมิน | Process 6.0 | AI Evaluation Service | source code, problem statement, ผล test case, semantic threshold และ rubric/context |
-| ผลประเมินคุณภาพ | AI Evaluation Service | Process 6.0 | algorithm pass, quality score, rubric result, feedback, model id และ prompt version |
-| ผลประเมินและคะแนนที่บันทึก | Process 6.0 | Data Store D6 | assessment, testcase score, quality score, final score, pass status และเวลาประเมิน |
-| ผลประเมินเดิมและคะแนน | Data Store D6 | Process 6.0 | assessment, คะแนนที่คำนวณแล้ว และ submission ที่เลือก |
-| ผลประเมินและคะแนนรายข้อ | Process 6.0 | Data Store D6 | assessment, testcase score, quality score, final score, pass status และเวลา |
-| สถานะและเวลาประกาศผล | Process 6.0 | Data Store D4 | exam status และ `results_published_at` |
-| คะแนนและ feedback | Process 6.0 | Teacher | คะแนนรายข้อ/รวม ผลผ่าน feedback และสถานะประกาศ |
-| คะแนนและ feedback ที่ประกาศแล้ว | Process 6.0 | Student | คะแนนที่อนุญาตให้เห็น ผลผ่าน และ feedback ตามนโยบายสอบ |
-| เหตุการณ์ตรวจสอบ | Process 1.0–6.0 | Process 7.0 | actor, action, entity type/id, details และ occurred at |
-| เงื่อนไขค้นประวัติ | Admin | Process 7.0 | ผู้กระทำ ประเภท entity/entity id และช่วงเวลาที่ต้องการค้น |
-| เหตุการณ์ที่จัดรูปแบบแล้ว | Process 7.0 | Data Store D7 | actor user id, action, entity type/id, details และ occurred at |
-| ประวัติเหตุการณ์ตามเงื่อนไขค้น | Data Store D7 | Process 7.0 | audit events ที่ตรงกับเงื่อนไขผู้กระทำ entity และช่วงเวลา |
-| ประวัติกิจกรรม | Process 7.0 | Admin | รายการ audit event ตามเงื่อนไขค้น |
+- **ส่งให้ 3.4**: รายชื่อผู้มีสิทธิ์สอบ
 
-#### Data Flow เพิ่มเติมภายใน Level 2
+#### Process 3.4 — ตรวจสอบและบันทึกข้อสอบ
 
-ตารางนี้แสดงเฉพาะข้อมูลที่ไหลระหว่าง subprocess ซึ่งเกิดจากการแตก process แม่; เส้นขอบเขตไปยัง External Entity และ Data Store อธิบายไว้ในตาราง Data Flow หลักด้านบน
+แผนภาพนี้แสดงเฉพาะ process 3.4 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
 
-| ชื่อ Data Flow | Source | Destination | โครงสร้างข้อมูล |
-|---|---|---|---|
-| ข้อมูลยืนยันตัวตนที่ตรวจแล้ว | 1.1 | 1.2 | Google subject, email, email verified และผลตรวจ token |
-| บัญชีผู้ใช้ที่ตรวจสอบแล้ว | 1.2 | 1.3 | user id, account status และข้อมูลบัญชี |
-| ข้อมูลกลุ่มเรียนสำหรับจัด roster | 2.2 | 2.3 | section id, course id, section code และปี/ภาคเรียน |
-| รายละเอียดสอบที่ตรวจสอบเบื้องต้น | 4.1 | 4.4 | ชื่อ คำอธิบาย เวลาเปิด/ปิด และนโยบายสอบ |
-| กลุ่มเรียนและรายชื่อผู้มีสิทธิ์ | 4.2 | 4.4 | section id และ student ids พร้อมสถานะผู้เข้าสอบ |
-| รายการโจทย์สอบ คะแนน และลำดับข้อ | 4.3 | 4.4 | problem version ids, points, quality points และ order number |
-| สิทธิ์และข้อสอบที่เปิดได้ | 5.1 | 5.2 | exam id, participant eligibility และช่วงเวลาสอบ |
-| ข้อมูล submission สำหรับประมวลผล | 5.3 | 5.4 | submission id, attempt, source code, language และ runtime version |
-| หลักฐานคำตอบและผลทดสอบ | 6.1 | 6.2 | source code, test case verdicts, output comparisons และผลคะแนนทดสอบ |
-| คะแนนจาก test cases | 6.1 | 6.3 | คะแนนถ่วงน้ำหนักจากผล test cases ที่ผ่าน |
-| คะแนนคุณภาพและ feedback | 6.2 | 6.3 | algorithm pass, quality score และ feedback |
-| คะแนนรอตรวจทาน | 6.3 | 6.4 | คะแนนรายข้อ/รวม สถานะผ่าน และ feedback |
+```mermaid
+flowchart LR
+D4@{ shape: datastore, label: "D4 exams, exam_problems, exam_whitelists" }
+T[Teacher]
+P34(3.4 ตรวจสอบและบันทึกข้อสอบ)
+    P34 -->|ข้อสอบ โจทย์สอบ และ whitelist| D4
+    D4 -->|สถานะข้อสอบและรายชื่อผู้มีสิทธิ์ปัจจุบัน| P34
+    P34 -->|สถานะและรายชื่อผู้เข้าสอบ| T
+```
 
-### 5.4 Process Description (Process Specification)
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
 
-| ID / Process | รายละเอียดการทำงาน | Input หลัก | Output หลัก |
-|---|---|---|---|
-| 1.0 จัดการบัญชีและสิทธิ์ | รับคำขอเข้าสู่ระบบผ่าน Google, จับคู่/สร้างบัญชีผู้ใช้, ตรวจสถานะ และอ่าน/กำหนด role | OAuth request, verified identity, account/role data | ผลยืนยันตัวตน บัญชี และสิทธิ์ |
-| 2.0 จัดการรายวิชาและกลุ่มเรียน | เพิ่ม/แก้ไขรายวิชาและกลุ่มเรียน, มอบหมายผู้สอน, ลงทะเบียนหรือเปลี่ยนสถานะผู้เรียน | ข้อมูลรายวิชา กลุ่มเรียน และบัญชี | รายวิชา กลุ่มเรียน ผู้สอน และ roster |
-| 3.0 จัดการคลังโจทย์ | สร้างโจทย์และเวอร์ชัน, กำหนด statement/constraints/language/library, เพิ่ม test cases และเปลี่ยนสถานะเผยแพร่ | ข้อมูลโจทย์ เวอร์ชัน ภาษา ไลบรารี และ test cases | โจทย์ที่บันทึกและสถานะเผยแพร่ |
-| 4.0 จัดเตรียมและกำหนดการสอบ | กำหนดช่วงสอบและนโยบาย, เลือกกลุ่ม/ผู้เข้าสอบ, เลือก problem versions พร้อมคะแนนและลำดับ แล้วบันทึก | ข้อมูลสอบ กลุ่มเรียน roster และโจทย์ที่เผยแพร่ | ข้อสอบ ตารางสอบ และรายชื่อผู้มีสิทธิ์ |
-| 5.0 ดำเนินการสอบและรับคำตอบ | ตรวจเวลาและสิทธิ์, แสดงโจทย์ที่เปิดเผย, บันทึก attempt, ส่งโค้ดให้ runner และบันทึกผลรัน | คำขอเข้าสอบ ซอร์สโค้ด ภาษา และข้อกำหนดโจทย์ | โจทย์ สถานะ submission และผล test cases |
-| 6.0 ตรวจประเมินและประกาศผล | รวบรวมผล test cases, ประเมินคุณภาพ, คำนวณคะแนนรายข้อ/รวม, ให้ผู้สอนตรวจทานและประกาศผล | submission ผลรัน เกณฑ์ คะแนนเต็ม และคำสั่งผู้สอน | ผลประเมิน คะแนน และผลสอบที่ประกาศ |
-| 7.0 บันทึกและค้นประวัติเหตุการณ์ | รับ event จาก process หลักและบันทึก; ให้ Admin ค้นตามผู้กระทำ entity และช่วงเวลา | audit event และ search criteria | audit trail และรายการผลค้น |
+- **รับจาก 3.1**: รายละเอียดข้อสอบและนโยบายการแสดงผล
+- **รับจาก 3.2**: รายการโจทย์สอบและคะแนนเต็ม
+- **รับจาก 3.3**: รายชื่อผู้มีสิทธิ์สอบ
 
-#### Process Specification ของ Level 2
+### Process 4.0 — ดำเนินการสอบและรันคำตอบ
 
-| ID / Process | Input หลัก | Output หลัก |
+#### Process 4.1 — ตรวจข้อสอบและสิทธิ์ผู้สอบ
+
+แผนภาพนี้แสดงเฉพาะ process 4.1 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
+
+```mermaid
+flowchart LR
+S[Student]
+D1@{ shape: datastore, label: "D1 users" }
+D4@{ shape: datastore, label: "D4 exams, exam_problems และ exam_whitelists" }
+P41(4.1 ตรวจข้อสอบและสิทธิ์ผู้สอบ)
+    S -->|คำขอเข้าสอบและ room code ถ้ามี| P41
+    D1 -->|บัญชีและสถานะผู้เรียน| P41
+    D4 -->|สถานะสอบและรายชื่อผู้มีสิทธิ์| P41
+    P41 -->|ผลตรวจสิทธิ์เข้าสอบ| S
+```
+
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- **ส่งให้ 4.2**: ข้อสอบที่ผู้เรียนเข้าถึงได้
+
+#### Process 4.2 — แสดงข้อสอบและโจทย์ที่เปิดเผย
+
+แผนภาพนี้แสดงเฉพาะ process 4.2 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
+
+```mermaid
+flowchart LR
+D4@{ shape: datastore, label: "D4 exams, exam_problems และ exam_whitelists" }
+D2@{ shape: datastore, label: "D2 problems, test_cases และ problem_libraries" }
+D3@{ shape: datastore, label: "D3 languages" }
+S[Student]
+P42(4.2 แสดงข้อสอบและโจทย์ที่เปิดเผย)
+    D4 -->|รายการโจทย์สอบ คะแนน และลำดับ| P42
+    D2 -->|statement และ test cases ที่เปิดเผย| P42
+    D3 -->|ภาษาและ runtime ที่อนุญาต| P42
+    P42 -->|โจทย์และตัวเลือกภาษา| S
+```
+
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- **รับจาก 4.1**: ข้อสอบที่ผู้เรียนเข้าถึงได้
+
+#### Process 4.3 — รับและบันทึก submission
+
+แผนภาพนี้แสดงเฉพาะ process 4.3 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
+
+```mermaid
+flowchart LR
+S[Student]
+D5@{ shape: datastore, label: "D5 submissions และ submission_test_results" }
+P43(4.3 รับและบันทึก submission)
+    S -->|exam problem ภาษา และซอร์สโค้ด| P43
+    D5 -->|attempt ล่าสุดและสถานะเดิม| P43
+    P43 -->|submission ใหม่| D5
+```
+
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- **ส่งให้ 4.4**: ข้อมูลคำตอบสำหรับประมวลผล
+
+#### Process 4.4 — ส่งรันและบันทึกผลทดสอบ
+
+แผนภาพนี้แสดงเฉพาะ process 4.4 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
+
+```mermaid
+flowchart LR
+D2@{ shape: datastore, label: "D2 problems, test_cases และ problem_libraries" }
+D3@{ shape: datastore, label: "D3 languages" }
+R[Docker Code Runner]
+D5@{ shape: datastore, label: "D5 submissions และ submission_test_results" }
+S[Student]
+P44(4.4 ส่งรันและบันทึกผลทดสอบ)
+    D2 -->|hidden/public test cases, library policy และข้อกำหนดการรัน| P44
+    D3 -->|Docker image และ runtime version| P44
+    P44 -->|ซอร์สโค้ดและ test cases| R
+    R -->|ผล compile/run, output และสถานะราย test case| P44
+    P44 -->|verdict และ metadata ราย test case| D5
+    P44 -->|สถานะการส่งและผลตรวจที่เปิดเผยได้| S
+```
+
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- **รับจาก 4.3**: ข้อมูลคำตอบสำหรับประมวลผล
+
+### Process 5.0 — ประเมินและประกาศผล
+
+#### Process 5.1 — รวบรวมผลทดสอบและคำนวณคะแนนกรณีทดสอบ
+
+แผนภาพนี้แสดงเฉพาะ process 5.1 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
+
+```mermaid
+flowchart LR
+D5@{ shape: datastore, label: "D5 submissions และ submission_test_results" }
+D2@{ shape: datastore, label: "D2 problems และ test_cases" }
+P51(5.1 รวบรวมผลทดสอบและคำนวณคะแนนกรณีทดสอบ)
+    D5 -->|submission และผล verdict ต่อ test case| P51
+    D2 -->|test cases น้ำหนัก และเกณฑ์โจทย์| P51
+```
+
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- **ส่งให้ 5.3**: หลักฐานผลทดสอบและคะแนนกรณีทดสอบ
+- **ส่งให้ 5.2**: ซอร์สโค้ดและผลทดสอบที่ต้องประเมิน
+
+#### Process 5.2 — ประเมิน logic และคุณภาพโค้ด
+
+แผนภาพนี้แสดงเฉพาะ process 5.2 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
+
+```mermaid
+flowchart LR
+D2@{ shape: datastore, label: "D2 problems และ test_cases" }
+L[AI Evaluation Service]
+P52(5.2 ประเมิน logic และคุณภาพโค้ด)
+    D2 -->|statement, reference solution และ semantic threshold| P52
+    P52 -->|ซอร์สโค้ดและเกณฑ์ประเมินที่อนุมัติ| L
+    L -->|logic similarity, code quality และ feedback| P52
+```
+
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- **รับจาก 5.1**: ซอร์สโค้ดและผลทดสอบที่ต้องประเมิน
+- **ส่งให้ 5.3**: ผลประเมิน AI และ library compliance
+
+#### Process 5.3 — คำนวณและบันทึกคะแนน
+
+แผนภาพนี้แสดงเฉพาะ process 5.3 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
+
+```mermaid
+flowchart LR
+D4@{ shape: datastore, label: "D4 exams และ exam_problems" }
+D6@{ shape: datastore, label: "D6 evaluation_results" }
+P53(5.3 คำนวณและบันทึกคะแนน)
+    D4 -->|คะแนนเต็มและนโยบายข้อสอบ| P53
+    P53 -->|คะแนนรวม วิธีประเมิน และ feedback| D6
+```
+
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- **รับจาก 5.1**: หลักฐานผลทดสอบและคะแนนกรณีทดสอบ
+- **รับจาก 5.2**: ผลประเมิน AI และ library compliance
+- **ส่งให้ 5.4**: คะแนนรอตรวจทาน
+
+#### Process 5.4 — ให้ผู้สอนตรวจทานและประกาศผล
+
+แผนภาพนี้แสดงเฉพาะ process 5.4 พร้อม entity และ data store ที่รับ/ส่งข้อมูลโดยตรง
+
+```mermaid
+flowchart LR
+D6@{ shape: datastore, label: "D6 evaluation_results" }
+T[Teacher]
+S[Student]
+P54(5.4 ให้ผู้สอนตรวจทานและประกาศผล)
+    D6 -->|ผลประเมินที่บันทึก| P54
+    T -->|คำสั่งตรวจทานหรือประกาศผล| P54
+    P54 -->|คะแนนและ feedback สำหรับผู้สอน| T
+    P54 -->|คะแนนและ feedback ที่อนุญาตให้ดู| S
+```
+
+## ข้อมูลที่เชื่อมกับ process ย่อยอื่น
+
+- **รับจาก 5.3**: คะแนนรอตรวจทาน
+
+## 4. Data Dictionary ระดับ DFD
+
+### 4.1 Data Store
+
+| Data Store | Entity จาก ERD | ข้อมูลหลัก |
 |---|---|---|
-| 1.1 ยืนยันตัวตนผ่าน Google | คำขอเข้าสู่ระบบจากผู้ใช้ | คำขอ OAuth และข้อมูลยืนยันตัวตน |
-| 1.2 ตรวจสอบและจัดการบัญชีผู้ใช้ | ข้อมูล Google ที่ยืนยันแล้วและบัญชีปัจจุบัน | บัญชีใหม่/ที่แก้ไขและบัญชีที่ตรวจสอบแล้ว |
-| 1.3 กำหนดและตรวจสอบบทบาท | บัญชีที่ตรวจสอบแล้วและคำสั่งกำหนด role | role ที่บันทึกและผลเข้าสู่ระบบ/สิทธิ์ |
-| 2.1 จัดการข้อมูลรายวิชา | ข้อมูลรายวิชาและข้อมูลเดิม | รายวิชาที่บันทึกและผลการจัดการ |
-| 2.2 จัดการข้อมูลกลุ่มเรียน | ข้อมูลกลุ่มเรียนและรายวิชาปัจจุบัน | กลุ่มเรียนที่บันทึกและข้อมูลสำหรับทำ roster |
-| 2.3 มอบหมายผู้สอนและลงทะเบียนผู้เรียน | กลุ่มเรียน บัญชีผู้ใช้ และคำขอมอบหมาย/ลงทะเบียน | section teachers, enrollments และ roster |
-| 3.1 สร้างและแก้ไขข้อมูลโจทย์ | ชื่อ หมวดหมู่ และข้อมูลผู้สร้าง | ระเบียนโจทย์ |
-| 3.2 สร้างเวอร์ชันและกำหนดรูปแบบการรัน | statement, constraints, examples, language และ libraries | problem version และข้อกำหนด runtime |
-| 3.3 จัดการ test cases และเผยแพร่เวอร์ชัน | test cases และคำสั่งเผยแพร่ | test cases ที่บันทึกและสถานะโจทย์ |
-| 4.1 กำหนดชื่อสอบและช่วงเวลา | ชื่อ คำอธิบาย เวลา และผู้สร้าง | รายละเอียดสอบเบื้องต้น |
-| 4.2 เลือกกลุ่มเรียนและจัดรายชื่อผู้เข้าสอบ | กลุ่มเรียน roster และรายชื่อเพิ่มเติม/ถอน | กลุ่มเป้าหมายและรายชื่อผู้มีสิทธิ์ |
-| 4.3 เลือกโจทย์ คะแนน และลำดับข้อ | problem versions, points และ order | รายการโจทย์และคะแนนเต็ม |
-| 4.4 ตรวจสอบและบันทึกการสอบ | รายละเอียดสอบ กลุ่ม/ผู้สอบ และโจทย์ | การสอบที่บันทึกและสถานะสอบ |
-| 5.1 ตรวจสถานะสอบและสิทธิ์ผู้สอบ | คำขอเข้าสอบ บัญชี เวลา และสิทธิ์ | สถานะเข้าสอบและข้อสอบที่เปิดได้ |
-| 5.2 แสดงข้อสอบและโจทย์ที่เปิดเผย | สิทธิ์สอบ รายการโจทย์ และข้อมูล public | ข้อสอบและโจทย์ที่เปิดเผยแก่ผู้สอบ |
-| 5.3 รับและบันทึกซอร์สโค้ด | ซอร์สโค้ด ภาษา ข้อสอบ และประวัติ attempt | submission ใหม่และข้อมูลสำหรับ runner |
-| 5.4 ส่งงานรันและบันทึกผลทดสอบ | submission และ test cases | ผล compile/run และผลทดสอบที่บันทึก |
-| 6.1 รวบรวมผลทดสอบของคำตอบ | submission, test verdicts และน้ำหนักคะแนน | หลักฐานสำหรับ AI และคะแนน test cases |
-| 6.2 ประเมินคุณภาพคำตอบ | ซอร์สโค้ด statement หลักฐาน และ semantic threshold | algorithm pass, quality score และ feedback |
-| 6.3 คำนวณคะแนนรายข้อและคะแนนรวม | คะแนน test cases, quality score และคะแนนเต็ม | คะแนนร่างรายข้อ/รวมและสถานะผ่าน |
-| 6.4 ตรวจทานและประกาศผล | คะแนนร่าง คำสั่งผู้สอน และสถานะเผยแพร่ | ผลสอบที่เผยแพร่และเวลาประกาศ |
+| D1 บัญชีผู้ใช้และบทบาท | `users`, `roles` | รหัสผู้ใช้ อีเมล รหัสนักศึกษา สถานะ ข้อมูลยืนยันตัวตน และบทบาท |
+| D2 คลังโจทย์ | `problems`, `problem_languages`, `problem_libraries`, `test_cases` | รายละเอียดโจทย์ คะแนนเต็ม reference solution การกำหนดภาษา/ไลบรารี และชุดทดสอบ |
+| D3 ภาษาที่ระบบรองรับ | `languages` | ชื่อภาษา เวอร์ชัน นามสกุลไฟล์ Docker image และสถานะเปิดใช้งาน |
+| D4 การสอบและสิทธิ์ | `exams`, `exam_problems`, `exam_whitelists` | รายละเอียดสอบ room code เวลาเปิด/ปิด ความเป็นสาธารณะ โจทย์ คะแนน ลำดับ และรายชื่อผู้มีสิทธิ์ |
+| D5 คำตอบและผลทดสอบ | `submissions`, `submission_test_results` | ซอร์สโค้ด attempt สถานะ จำนวนเคส ผลลัพธ์จริง verdict คะแนน semantic และข้อมูล runtime |
+| D6 ผลประเมิน | `evaluation_results` | วิธีประเมิน library compliance คะแนน logic/คุณภาพ คะแนนสุดท้าย และ feedback |
 
-## 6. ข้อสมมติที่ต้องยืนยันกับกติกาจริง
+### 4.2 External Entity
 
-- ใช้การเข้าสู่ระบบ Google ตาม schema ที่มี `google_sub`; schema ไม่มี password field
-- ผู้มีสิทธิ์สอบตรวจจาก `exam_participants`; `exam_sections` ใช้กำหนดกลุ่มเรียนเป้าหมาย
-- `test_cases.visibility` แยกข้อมูลที่แสดงต่อผู้สอบกับ hidden test cases; hidden test cases ส่งไปยัง Runner ไม่ส่งให้ Student
-- ผลประเมินโดย AI แสดงเป็นบริการภายนอกเชิงตรรกะ เพราะ schema เก็บ `model_id`, `prompt_version`, `quality_score` และ feedback แต่การ deploy จริงอาจเป็น service ภายใน
-- schema มีผล `runtime_ms` และ `memory_kb` ที่คืนจากการรัน แต่ไม่มี `time_limit_ms` หรือ `memory_limit_mb` ในโจทย์; DFD จึงไม่กำหนดเพดานดังกล่าวใน Data Store
-- Data Store D1–D7 เป็นกลุ่มเชิงตรรกะสำหรับทำ DFD; แต่ละกลุ่มระบุตารางจริงไว้แล้ว ไม่ใช่ตารางใหม่
+| Entity | หน้าที่และข้อมูลที่แลกเปลี่ยน |
+|---|---|
+| Admin | เข้าสู่ระบบและจัดการบทบาท/บัญชีตามสิทธิ์ที่ระบบกำหนด |
+| Teacher | สร้างโจทย์และข้อสอบ เลือกโจทย์ กำหนดผู้เข้าสอบ ตรวจทานและประกาศผล |
+| Student | เข้าสู่ระบบ เข้าสอบ ส่งซอร์สโค้ด และดูผลที่เปิดเผย |
+| Google Identity Provider | ตรวจตัวตน Google เมื่อผู้ใช้เลือก login ด้วย Google |
+| Docker Code Runner | รับซอร์สโค้ดกับ test cases แล้วคืนผล compile/run และผลรายกรณี |
+| AI Evaluation Service | ประเมิน logic/คุณภาพจากข้อมูลที่ระบบอนุมัติและส่งผลประเมินกลับ |
+
+### 4.3 Process Specification
+
+| Process | รายละเอียด | Input หลัก | Output หลัก |
+|---|---|---|---|
+| 1.0 จัดการบัญชีและบทบาท | ตรวจข้อมูลเข้าสู่ระบบ จับคู่บัญชี อัปเดต last login และตรวจบทบาท | อีเมล/รหัสผ่านหรือ Google identity, บัญชีและ roles | ผลเข้าสู่ระบบ บัญชี และสิทธิ์ |
+| 2.0 จัดการคลังโจทย์และสภาพแวดล้อม | จัดการโจทย์ ภาษา ไลบรารี และ test cases ก่อนเผยแพร่ | รายละเอียดโจทย์ ภาษา/เวอร์ชัน กติกาไลบรารี test cases | โจทย์และข้อกำหนดสำหรับการสอบ |
+| 3.0 จัดการข้อสอบและรายชื่อผู้มีสิทธิ์ | สร้างข้อสอบ เลือกโจทย์/คะแนน/ลำดับ และเพิ่มผู้เรียนใน whitelist | รายละเอียดข้อสอบ โจทย์ รายชื่อผู้เรียน | ข้อสอบที่บันทึกและรายชื่อผู้มีสิทธิ์ |
+| 4.0 ดำเนินการสอบและรันคำตอบ | ตรวจสิทธิ์ แสดงข้อมูลที่เปิดเผย รับ submission ส่ง runner และเก็บผลราย test case | คำขอเข้าสอบ ซอร์สโค้ด ภาษา โจทย์และ test cases | สถานะ submission และผลรัน |
+| 5.0 ประเมินและประกาศผล | รวมคะแนนกรณีทดสอบ ประเมินเพิ่มเติม บันทึกคะแนนและเผยแพร่หลังตรวจทาน | submission ผลทดสอบ เกณฑ์ คะแนนเต็ม คำสั่งผู้สอน | evaluation result คะแนน และ feedback |
+
+## 5. จุดที่ ERD ใหม่เปลี่ยนจาก DFD เดิม และข้อควรยืนยัน
+
+- ไม่มี `courses`, `course_sections`, `section_teachers`, `enrollments` ใน ERD ใหม่ ดังนั้น DFD นี้ตัดขั้นตอนรายวิชา/กลุ่มเรียนออก และใช้ `exam_whitelists` แทนการคัดผู้เข้าสอบจาก roster กลุ่มเรียน
+- ERD ใหม่ไม่มี `audit_events` จึงไม่มี process หรือ Data Store สำหรับ audit trail ใน DFD ฉบับนี้
+- ERD ใหม่เพิ่ม `password_hash` ควบคู่กับ `google_sub`; DFD แสดงข้อมูลเข้าสู่ระบบทั้งสองทาง แต่ login ด้วยรหัสผ่านจะใช้ได้เมื่อผลิตภัณฑ์กำหนดให้รองรับจริง
+- ERD ใหม่มี `time_limit_ms` และ `memory_limit_mb` ใน `problems` รวมทั้ง `reference_solution` โดย DFD ส่ง execution settings ให้ Runner และจำกัดการใช้ reference solution ไว้ใน process ประเมินภายใน
+- หมายเหตุ: ข้อจำกัดเวลาหน่วยความจำใน ERD ใหม่นี้ต่างจากข้อสรุปก่อนหน้าที่ไม่ต้องเก็บ limits ในฐานข้อมูล และให้ Docker เป็นผู้หยุดงานค้าง เอกสาร DFD นี้อธิบายตาม ERD ที่แนบ แต่ควรยืนยันว่าฟิลด์ดังกล่าวเป็นข้อกำหนดที่อนุมัติแล้วก่อนใช้เป็นนโยบายจริง
+- ERD ใหม่แสดง `room_code` แต่ไม่ได้บอกว่าเก็บเป็น plain text หรือ hash; DFD จึงเรียกเป็นข้อมูลรหัสห้องโดยไม่กำหนดวิธีจัดเก็บ
+- ERD ใหม่ใช้ `is_public`, `exam_whitelists`, `allow_review` และ `leaderboard_enabled`; การตรวจสิทธิ์และการแสดงข้อมูลจึงอิงสถานะและนโยบายเหล่านี้
+- ERD ไม่ได้ระบุสูตรคะแนนรวม เกณฑ์ required test case หรือเงื่อนไขการเปิดเผย feedback ครบถ้วน; DFD ไม่กำหนดสูตร/นโยบายเพิ่มเอง
+
+## รูปแบบแผนภาพ
+
+แผนภาพทั้ง Level 0, Level 1 และ Level 2 อยู่ในเอกสารนี้ในรูปแบบ Mermaid เพื่อให้แก้ไขเส้นและข้อความจาก source เดียวกันได้ แนะนำเปิดด้วย Markdown Preview ที่รองรับ Mermaid 11.3 ขึ้นไป เพื่อแสดง Data Store shape ได้ถูกต้อง
