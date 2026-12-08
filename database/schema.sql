@@ -61,8 +61,11 @@ CREATE TABLE course_sections (
     section_code    text NOT NULL,
     academic_year   smallint NOT NULL,
     semester        smallint NOT NULL CHECK (semester > 0),
+    join_code       text NOT NULL,
     created_at      timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (course_id, academic_year, semester, section_code)
+    UNIQUE (course_id, academic_year, semester, section_code),
+    UNIQUE (join_code),
+    CONSTRAINT course_sections_join_code_nonempty CHECK (length(trim(join_code)) > 0)
 );
 
 CREATE TABLE section_teachers (

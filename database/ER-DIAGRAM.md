@@ -1,52 +1,49 @@
-# IPASS database ER diagram
+# ER Diagram ฐานข้อมูล IPASS
 
-This diagram is a logical overview of the PostgreSQL draft in `schema.sql`.
+แผนภาพนี้สรุปความสัมพันธ์ตาม schema PostgreSQL ฉบับร่างใน `schema.sql` โดยข้อความบนเส้นเชื่อมอธิบายหน้าที่ของความสัมพันธ์เป็นภาษาไทย
 
-## Users and classroom-style groups
-
-```mermaid
-erDiagram
-    APP_USERS ||--o{ USER_ROLES : assigned
-    ROLES ||--o{ USER_ROLES : grants
-    APP_USERS ||--o{ USER_ROLES : receives
-
-    COURSES ||--|{ COURSE_SECTIONS : contains
-    COURSE_SECTIONS ||--o{ SECTION_TEACHERS : has
-    APP_USERS ||--o{ SECTION_TEACHERS : teaches
-
-    COURSE_SECTIONS ||--o{ ENROLLMENTS : includes
-    APP_USERS ||--o{ ENROLLMENTS : enrolls
-    APP_USERS ||--o{ AUDIT_EVENTS : acts
-```
-
-## Problems, exams, and grading
+## ERD รวมทุกตาราง
 
 ```mermaid
 erDiagram
-    APP_USERS ||--o{ PROBLEMS : authors
-    PROBLEMS ||--|{ PROBLEM_VERSIONS : versions
-    PROBLEM_VERSIONS ||--o{ PROBLEM_VERSION_LANGUAGES : supports
-    PROBLEM_VERSIONS ||--o{ PROBLEM_ALLOWED_LIBRARIES : permits
-    PROBLEM_VERSIONS ||--|{ TEST_CASES : defines
+    APP_USERS ||--o{ USER_ROLES : "ได้รับการกำหนดบทบาท"
+    ROLES ||--o{ USER_ROLES : "ถูกนำไปกำหนดให้ผู้ใช้"
+    APP_USERS ||--o{ USER_ROLES : "เป็นผู้กำหนดบทบาทให้"
 
-    APP_USERS ||--o{ EXAMS : creates
-    EXAMS ||--o{ EXAM_SECTIONS : targets
-    COURSE_SECTIONS ||--o{ EXAM_SECTIONS : assigned_to
-    EXAMS ||--o{ EXAM_PARTICIPANTS : allows
-    APP_USERS ||--o{ EXAM_PARTICIPANTS : eligible_student
-    EXAMS ||--|{ EXAM_PROBLEMS : contains
-    PROBLEM_VERSIONS ||--o{ EXAM_PROBLEMS : uses
+    COURSES ||--|{ COURSE_SECTIONS : "แบ่งออกเป็นกลุ่มเรียน"
+    COURSE_SECTIONS ||--o{ SECTION_TEACHERS : "มีผู้สอนที่ได้รับมอบหมาย"
+    APP_USERS ||--o{ SECTION_TEACHERS : "ได้รับมอบหมายให้สอน"
 
-    EXAM_PARTICIPANTS ||--o{ SUBMISSIONS : submits
-    EXAM_PROBLEMS ||--o{ SUBMISSIONS : receives
-    SUBMISSIONS ||--o{ SUBMISSION_TEST_RESULTS : produces
-    TEST_CASES ||--o{ SUBMISSION_TEST_RESULTS : checks
-    SUBMISSIONS ||--o| SUBMISSION_ASSESSMENTS : analyzes
+    COURSE_SECTIONS ||--o{ ENROLLMENTS : "มีรายการลงทะเบียนเรียน"
+    APP_USERS ||--o{ ENROLLMENTS : "ลงทะเบียนเรียนในกลุ่ม"
+    APP_USERS ||--o{ AUDIT_EVENTS : "เป็นผู้ดำเนินการ"
 
-    EXAM_PARTICIPANTS ||--o{ EXAM_PROBLEM_RESULTS : gets
-    EXAM_PROBLEMS ||--o{ EXAM_PROBLEM_RESULTS : scores
-    SUBMISSIONS ||--o| EXAM_PROBLEM_RESULTS : selected_attempt
+    APP_USERS ||--o{ PROBLEMS : "เป็นผู้สร้างโจทย์"
+    PROBLEMS ||--|{ PROBLEM_VERSIONS : "มีเวอร์ชันโจทย์"
+    PROBLEM_VERSIONS ||--o{ PROBLEM_VERSION_LANGUAGES : "รองรับภาษาและ runtime"
+    PROBLEM_VERSIONS ||--o{ PROBLEM_ALLOWED_LIBRARIES : "กำหนดไลบรารีที่อนุญาต"
+    PROBLEM_VERSIONS ||--|{ TEST_CASES : "มีชุดข้อมูลทดสอบ"
+
+    APP_USERS ||--o{ EXAMS : "เป็นผู้สร้างการสอบ"
+    EXAMS ||--o{ EXAM_SECTIONS : "กำหนดกลุ่มเรียนที่เข้าสอบ"
+    COURSE_SECTIONS ||--o{ EXAM_SECTIONS : "ถูกกำหนดให้เข้าสอบ"
+    EXAMS ||--o{ EXAM_PARTICIPANTS : "ระบุรายชื่อผู้มีสิทธิ์สอบ"
+    APP_USERS ||--o{ EXAM_PARTICIPANTS : "มีสิทธิ์เข้าสอบ"
+    EXAMS ||--|{ EXAM_PROBLEMS : "ประกอบด้วยโจทย์สอบ"
+    PROBLEM_VERSIONS ||--o{ EXAM_PROBLEMS : "ถูกเลือกใช้ในการสอบ"
+
+    EXAM_PARTICIPANTS ||--o{ SUBMISSIONS : "ส่งคำตอบ"
+    EXAM_PROBLEMS ||--o{ SUBMISSIONS : "ได้รับคำตอบสำหรับโจทย์"
+    SUBMISSIONS ||--o{ SUBMISSION_TEST_RESULTS : "มีผลตรวจรายชุดทดสอบ"
+    TEST_CASES ||--o{ SUBMISSION_TEST_RESULTS : "ใช้ตรวจคำตอบ"
+    SUBMISSIONS ||--o| SUBMISSION_ASSESSMENTS : "ได้รับการประเมินคุณภาพ"
+
+    EXAM_PARTICIPANTS ||--o{ EXAM_PROBLEM_RESULTS : "ได้รับผลคะแนนรายโจทย์"
+    EXAM_PROBLEMS ||--o{ EXAM_PROBLEM_RESULTS : "มีการบันทึกคะแนน"
+    SUBMISSIONS ||--o| EXAM_PROBLEM_RESULTS : "เป็นคำตอบที่เลือกมาคิดคะแนน"
 ```
+
+คำบนเส้นให้อ่านเป็นประโยคระหว่างตาราง เช่น `APP_USERS` **ส่งคำตอบ** ไปยัง `SUBMISSIONS` และ `TEST_CASES` **ใช้ตรวจคำตอบ** ที่อยู่ใน `SUBMISSION_TEST_RESULTS` ส่วนสัญลักษณ์ปลายเส้นยังคงบอกจำนวนและการมี/ไม่มีความสัมพันธ์ตาม Crow's Foot เหมือนเดิม
 
 ## Notes
 

@@ -2,9 +2,28 @@
 
 import Link from "next/link";
 import { signIn } from "next-auth/react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 
 type AuthMode = "login" | "register";
+
+function subscribeToLocation() {
+  return () => {};
+}
+
+function getUrlNotice() {
+  const error = new URLSearchParams(window.location.search).get("error");
+  if (error === "AccessDenied") {
+    return "บัญชี Google นี้ไม่ได้รับอนุญาต กรุณาใช้บัญชี @msu.ac.th";
+  }
+  if (error) {
+    return "เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองอีกครั้งหรือตรวจสอบการตั้งค่า";
+  }
+  return "";
+}
+
+function getServerUrlNotice() {
+  return "";
+}
 
 function BrandMark() {
   return (
@@ -68,21 +87,13 @@ function PasswordField({
 export default function AuthPage({ mode }: { mode: AuthMode }) {
   const isRegister = mode === "register";
   const [notice, setNotice] = useState("");
+  const urlNotice = useSyncExternalStore(subscribeToLocation, getUrlNotice, getServerUrlNotice);
   const [googleLoading, setGoogleLoading] = useState(false);
-
-  useEffect(() => {
-    const error = new URLSearchParams(window.location.search).get("error");
-    if (error === "AccessDenied") {
-      setNotice("บัญชี Google นี้ไม่ได้รับอนุญาต กรุณาใช้บัญชี @msu.ac.th");
-    } else if (error) {
-      setNotice("เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองอีกครั้งหรือตรวจสอบการตั้งค่า");
-    }
-  }, []);
 
   async function handleGoogleSignIn() {
     setGoogleLoading(true);
     try {
-      await signIn("google", { callbackUrl: "/dashboard" });
+      await signIn("google", { callbackUrl: "/home" });
     } catch {
       setGoogleLoading(false);
       setNotice("ไม่สามารถเชื่อมต่อ Google ได้ กรุณาลองใหม่อีกครั้ง");
@@ -108,7 +119,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
   return (
     <main className="auth-shell">
       <header className="site-header">
-        <Link href="/" className="brand-link" aria-label="IPASS หน้าหลัก"><BrandMark /></Link>
+        <Link href="/login" className="brand-link" aria-label="IPASS หน้าหลัก"><BrandMark /></Link>
         <div className="header-meta"><span className="status-dot" />ระบบสอบออนไลน์ <span className="header-divider" />มหาวิทยาลัยมหาสารคาม</div>
       </header>
 
@@ -141,7 +152,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           </div>
 
           <nav className="auth-tabs" aria-label="บัญชีผู้ใช้">
-            <Link href="/" aria-current={!isRegister ? "page" : undefined} className={!isRegister ? "auth-tab active" : "auth-tab"}>เข้าสู่ระบบ</Link>
+            <Link href="/login" aria-current={!isRegister ? "page" : undefined} className={!isRegister ? "auth-tab active" : "auth-tab"}>เข้าสู่ระบบ</Link>
             <Link href="/register" aria-current={isRegister ? "page" : undefined} className={isRegister ? "auth-tab active" : "auth-tab"}>สมัครสมาชิก</Link>
           </nav>
 
@@ -158,10 +169,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
             {isRegister ? <PasswordField id="confirm-password" label="ยืนยันรหัสผ่าน" autoComplete="new-password" /> : <div className="form-options"><label className="remember-option"><input type="checkbox" name="remember" /><span>จดจำฉันไว้</span></label><button type="button" className="text-button" onClick={() => setNotice("หากลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบ")}>ลืมรหัสผ่าน?</button></div>}
             <button className="submit-button" type="submit">{isRegister ? "สร้างบัญชี" : "เข้าสู่ระบบ"}<span aria-hidden="true">→</span></button>
             <p className="secure-note"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5 16 5v4.8c0 3.7-2.5 6.3-6 7.7-3.5-1.4-6-4-6-7.7V5l6-2.5Z" stroke="currentColor" strokeWidth="1.4" /><path d="m7.5 9.8 1.7 1.7 3.5-3.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>ข้อมูลบัญชีของคุณได้รับการปกป้อง</p>
-            {notice && <p className="form-notice" role="status">{notice}</p>}
+            {(notice || urlNotice) && <p className="form-notice" role="status">{notice || urlNotice}</p>}
           </form>
 
-          <p className="switch-prompt">{isRegister ? "มีบัญชีอยู่แล้ว?" : "ยังไม่มีบัญชี?"} <Link href={isRegister ? "/" : "/register"}>{isRegister ? "เข้าสู่ระบบ" : "สมัครสมาชิก"}</Link></p>
+          <p className="switch-prompt">{isRegister ? "มีบัญชีอยู่แล้ว?" : "ยังไม่มีบัญชี?"} <Link href={isRegister ? "/login" : "/register"}>{isRegister ? "เข้าสู่ระบบ" : "สมัครสมาชิก"}</Link></p>
           <div className="form-footer"><span>© 2026 IPASS</span><span>สำหรับการศึกษา · MSU</span></div>
         </div>
       </section>
