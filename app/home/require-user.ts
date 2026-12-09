@@ -6,6 +6,7 @@ import { authOptions } from "../../auth";
 export type ClassroomUser = {
   name: string;
   email: string;
+  role: string;
 };
 
 export async function requireUser(): Promise<ClassroomUser> {
@@ -20,5 +21,6 @@ export async function requireUser(): Promise<ClassroomUser> {
   return {
     name: session?.user?.name?.trim() || "ผู้ใช้ IPASS",
     email,
+    role: session?.user?.role ?? "STUDENT",
   };
 }

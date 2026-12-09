@@ -1,10 +1,30 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 
 type AuthMode = "login" | "register";
+
+function registerErrorMessage(code: string | undefined) {
+  switch (code) {
+    case "email_exists":
+      return "อีเมลนี้มีบัญชีอยู่แล้ว กรุณาเข้าสู่ระบบ";
+    case "student_no_exists":
+      return "รหัสนิสิตนี้ถูกใช้งานแล้ว";
+    case "invalid_email":
+      return "กรุณาใช้อีเมลมหาวิทยาลัยที่ลงท้ายด้วย @msu.ac.th";
+    case "weak_password":
+      return "รหัสผ่านต้องมีความยาว 8–72 ตัวอักษร";
+    case "invalid_fullname":
+      return "กรุณากรอกชื่อ–นามสกุล";
+    case "server_not_configured":
+      return "เซิร์ฟเวอร์ยังไม่ได้ตั้งค่าการเชื่อมต่อฐานข้อมูล";
+    default:
+      return "สร้างบัญชีไม่สำเร็จ กรุณาลองใหม่อีกครั้ง";
+  }
+}
 
 function subscribeToLocation() {
   return () => {};
@@ -86,9 +106,11 @@ function PasswordField({
 
 export default function AuthPage({ mode }: { mode: AuthMode }) {
   const isRegister = mode === "register";
+  const router = useRouter();
   const [notice, setNotice] = useState("");
   const urlNotice = useSyncExternalStore(subscribeToLocation, getUrlNotice, getServerUrlNotice);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [pending, setPending] = useState(false);
 
   async function handleGoogleSignIn() {
     setGoogleLoading(true);
@@ -100,20 +122,76 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
     }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const email = String(data.get("email") ?? "").toLowerCase();
+
+    if (pending) {
+      return;
+    }
+
+    const data = new FormData(event.currentTarget);
+    const email = String(data.get("email") ?? "").trim().toLowerCase();
+    const password = String(data.get("password") ?? "");
+    const fullname = String(data.get("full-name") ?? "").trim();
+
     if (!email.endsWith("@msu.ac.th")) {
       setNotice("กรุณาใช้อีเมลมหาวิทยาลัยที่ลงท้ายด้วย @msu.ac.th");
       return;
     }
-    if (isRegister && data.get("password") !== data.get("confirm-password")) {
-      setNotice("รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน");
+
+    if (password.length < 8) {
+      setNotice("รหัสผ่านต้องมีความยาวอย่างน้อย 8 ตัวอักษร");
       return;
     }
-    setNotice("แบบฟอร์มพร้อมแล้ว แต่ระบบบัญชียังไม่ได้เชื่อมต่อกับเซิร์ฟเวอร์");
+
+    if (isRegister) {
+      if (!fullname) {
+        setNotice("กรุณากรอกชื่อ–นามสกุล");
+        return;
+      }
+      if (data.get("password") !== data.get("confirm-password")) {
+        setNotice("รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน");
+        return;
+      }
+    }
+
+    setNotice("");
+    setPending(true);
+
+    try {
+      if (isRegister) {
+        const response = await fetch("/api/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fullname, email, password }),
+        });
+
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+          setNotice(registerErrorMessage(payload?.error));
+          return;
+        }
+      }
+
+      const result = await signIn("credentials", {
+        email,
+        password,
+        callbackUrl: "/home",
+        redirect: false,
+      });
+
+      if (!result || result.error) {
+        setNotice("อีเมลหรือรหัสผ่านไม่ถูกต้อง หรือบัญชีถูกระงับการใช้งาน");
+        return;
+      }
+
+      router.push("/home");
+      router.refresh();
+    } catch {
+      setNotice("เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -167,7 +245,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
             <div className="field-group"><label htmlFor="email">อีเมลมหาวิทยาลัย</label><div className="input-wrap"><svg className="field-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2" stroke="currentColor" strokeWidth="1.7" /><path d="m4.5 7 7.5 5.5L19.5 7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg><input id="email" name="email" type="email" autoComplete="email" placeholder="name@msu.ac.th" required /></div><span className="field-hint">ใช้บัญชีอีเมล @msu.ac.th</span></div>
             <PasswordField id="password" label="รหัสผ่าน" autoComplete={isRegister ? "new-password" : "current-password"} />
             {isRegister ? <PasswordField id="confirm-password" label="ยืนยันรหัสผ่าน" autoComplete="new-password" /> : <div className="form-options"><label className="remember-option"><input type="checkbox" name="remember" /><span>จดจำฉันไว้</span></label><button type="button" className="text-button" onClick={() => setNotice("หากลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบ")}>ลืมรหัสผ่าน?</button></div>}
-            <button className="submit-button" type="submit">{isRegister ? "สร้างบัญชี" : "เข้าสู่ระบบ"}<span aria-hidden="true">→</span></button>
+            <button className="submit-button" type="submit" disabled={pending}>
+              {pending ? (isRegister ? "กำลังสร้างบัญชี…" : "กำลังเข้าสู่ระบบ…") : isRegister ? "สร้างบัญชี" : "เข้าสู่ระบบ"}
+              <span aria-hidden="true">→</span>
+            </button>
             <p className="secure-note"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5 16 5v4.8c0 3.7-2.5 6.3-6 7.7-3.5-1.4-6-4-6-7.7V5l6-2.5Z" stroke="currentColor" strokeWidth="1.4" /><path d="m7.5 9.8 1.7 1.7 3.5-3.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>ข้อมูลบัญชีของคุณได้รับการปกป้อง</p>
             {(notice || urlNotice) && <p className="form-notice" role="status">{notice || urlNotice}</p>}
           </form>

@@ -143,7 +143,19 @@ npm run dev
 6. **ไฟล์ฐานข้อมูลที่มีอยู่เดิม** — `database/ER-DIAGRAM.md` และไฟล์ `database/erdplus-*` เป็นงานของผู้ใช้ที่มีอยู่ก่อน ไม่ได้ถูกแก้ไขในรอบนี้
 7. **ข้อมูลการสอบเป็น mock** — รายการสอบ วันที่ และรหัสวิชาใน `app/home/exam-list.tsx` เป็นข้อมูลตัวอย่าง ยังไม่ผูกกับฐานข้อมูล และปุ่ม “เข้าสอบ” ยังไม่นำไปหน้าทำข้อสอบจริง
 
-## 7. แนวทางพัฒนาต่อ
+## 7. อัปเดต 10 ธันวาคม 2026 — Login/Register เชื่อม Supabase
+
+- สร้าง schema จริงบน Supabase (project `tvszekhbwupuhmslnsvo`) ครบ 13 ตารางตาม `database/schema.sql` พร้อม seed `roles` และ `languages`, เพิ่ม index ของ FK ทุกตาราง
+- เพิ่ม RLS ทุกตารางแบบไม่มี policy และ revoke สิทธิ์ตารางจาก `anon`/`authenticated` เพื่อไม่ให้ publishable key อ่าน `users.password_hash` ได้
+- เพิ่มฟังก์ชัน `ipass_register` และ `ipass_login` (`SECURITY DEFINER`, `search_path = ''`) โดย hash รหัสผ่านด้วย bcrypt ผ่าน `pgcrypto` ภายในฐานข้อมูล
+- เพิ่ม `CredentialsProvider` ใน `auth.ts` ควบคู่กับ Google, เก็บ `id`/`role` ลง JWT และ session
+- เพิ่ม `POST /api/register` และเชื่อมฟอร์มใน `app/auth-page.tsx` → สมัคร/เข้าสู่ระบบสำเร็จแล้วไปที่ `/home`
+- เพิ่ม `lib/supabase.ts` (เรียก RPC ฝั่งเซิร์ฟเวอร์เท่านั้น) และ `types/next-auth.d.ts`
+- ไฟล์ migration: `database/migrations/20261210_0001_init_schema_and_auth.sql`
+- ทดสอบแล้ว: register `201`, login ถูกต้อง → `/home` `200`, รหัสผ่านผิด → `401`, ไม่มี session เข้า `/home` → `307 /login`, ยิง REST ตรงที่ตาราง `users` → `401 permission denied`
+- `npm run lint`, `npx tsc --noEmit`, `npm run build` ผ่านทั้งหมด
+
+## 8. แนวทางพัฒนาต่อ
 
 1. ทดสอบ Google login ด้วยบัญชี `@msu.ac.th` จริงให้ครบ flow ถึง callback และ `/home`
 2. ตัดสินใจ schema ระหว่าง `schema.sql` กับ ERD ใหม่ แล้วทำ migration
