@@ -54,11 +54,27 @@ async function callSupabaseRpc<T>(fn: string, args: Record<string, unknown>): Pr
   return (await response.json()) as T;
 }
 
-/** Returns the account matching the credentials, or null when they are wrong. */
-export function findUserByCredentials(email: string, password: string) {
+/** Returns the account matching the student number or email, or null. */
+export function findUserByCredentials(identifier: string, password: string) {
   return callSupabaseRpc<IpassUserRecord | null>("ipass_login", {
-    p_email: email,
+    p_identifier: identifier,
     p_password: password,
+  });
+}
+
+/**
+ * Links (or creates) the account behind a verified Google profile.
+ * Only @msu.ac.th addresses are accepted, and suspended accounts throw.
+ */
+export function signInWithGoogle(input: {
+  email: string;
+  googleSub: string;
+  fullname: string;
+}) {
+  return callSupabaseRpc<IpassUserRecord>("ipass_google_signin", {
+    p_email: input.email,
+    p_google_sub: input.googleSub,
+    p_fullname: input.fullname,
   });
 }
 
@@ -67,12 +83,12 @@ export function createStudentAccount(input: {
   email: string;
   password: string;
   fullname: string;
-  studentNo?: string | null;
+  studentNo: string;
 }) {
   return callSupabaseRpc<IpassUserRecord>("ipass_register", {
     p_email: input.email,
     p_password: input.password,
     p_fullname: input.fullname,
-    p_student_no: input.studentNo ?? null,
+    p_student_no: input.studentNo,
   });
 }

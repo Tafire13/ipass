@@ -1,0 +1,103 @@
+/* ==========================================================================
+   Home / classroom readability pass
+   --------------------------------------------------------------------------
+   The original classroom styles used 8.5–11.5px body text, which is hard to
+   read on a laptop or phone. This file raises the smallest labels to 11.5px,
+   body copy to 13–14px, and card titles to 19–22px, while keeping the compact
+   card layout. Imported after globals.css so it wins the cascade.
+   ========================================================================== */
+
+/* Header ------------------------------------------------------------------ */
+
+.exam-topbar .brand-copy strong { font-size: 18px; }
+.exam-topbar .brand-copy small { font-size: 11.5px; }
+.exam-account-copy strong { font-size: 14px; }
+.exam-account-copy small { font-size: 12px; }
+.exam-avatar { width: 40px; height: 40px; font-size: 15px; }
+.exam-signout { width: 38px; height: 38px; }
+.exam-signout svg { width: 18px; height: 18px; }
+
+/* Page headings ----------------------------------------------------------- */
+
+.exam-eyebrow { font-size: 12px; letter-spacing: .06em; }
+.classroom-hero h1,
+.exam-intro h1 { font-size: 32px; }
+.exam-subtitle { font-size: 14px; line-height: 1.6; }
+.exam-footer { font-size: 12px; }
+
+/* Classroom toolbar ------------------------------------------------------- */
+
+.classroom-count { height: 32px; padding: 0 13px; font-size: 12.5px; }
+.join-course-button { height: 44px; padding: 0 18px; font-size: 14px; }
+.join-course-button svg { width: 16px; height: 16px; }
+.classroom-notice { font-size: 13.5px; line-height: 1.6; }
+
+/* Course cards ------------------------------------------------------------ */
+
+.course-code { font-size: 11.5px; }
+.course-section { padding: 4px 9px; font-size: 11px; }
+.course-card-top h2 { font-size: 20px; }
+.course-teacher { font-size: 13.5px; }
+.course-teacher svg { width: 15px; height: 15px; }
+.course-term { font-size: 12px; }
+.course-exam-state { font-size: 12px; }
+.course-enter { font-size: 13px; }
+.course-enter svg { width: 14px; height: 14px; }
+.course-empty small { font-size: 12.5px; }
+
+/* Course detail ----------------------------------------------------------- */
+
+.course-back { font-size: 13px; }
+.course-detail-code { font-size: 11.5px; }
+.course-detail-badge { font-size: 11px; }
+.course-detail-hero h1 { font-size: 30px; }
+.course-detail-description { font-size: 13.5px; }
+.course-detail-meta { font-size: 12.5px; }
+.course-detail-meta svg { width: 15px; height: 15px; }
+.course-exam-heading h2 { font-size: 22px; }
+.course-exam-count { font-size: 11.5px; }
+
+/* Exam cards -------------------------------------------------------------- */
+
+.exam-tag { height: 24px; padding: 0 9px; font-size: 11px; }
+.exam-code { font-size: 11px; }
+.exam-card h2 { font-size: 19px; }
+.exam-card > p { font-size: 13.5px; }
+.exam-meta { font-size: 12px; }
+.exam-meta svg { width: 14px; height: 14px; }
+.exam-action { height: 40px; padding: 0 16px; font-size: 13px; }
+.exam-action svg { width: 14px; height: 14px; }
+.exam-notice { font-size: 13px; }
+.exam-empty { font-size: 14px; }
+.exam-empty button { height: 38px; font-size: 13px; }
+
+/* Join-course dialog ------------------------------------------------------ */
+
+.join-kicker { font-size: 11.5px; }
+.join-description { font-size: 13px; }
+.join-label { font-size: 13px; }
+.join-input { height: 50px; }
+.join-input::placeholder { font-size: 13.5px; }
+.join-hint { font-size: 11.5px; }
+.join-error { font-size: 12.5px; }
+.join-submit,
+.join-cancel { height: 46px; }
+.join-submit { font-size: 13.5px; }
+.join-cancel { font-size: 13px; }
+.join-demo { font-size: 11.5px; }
+
+/* Responsive ------------------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .classroom-hero h1,
+  .exam-intro h1 { font-size: 28px; }
+  .course-card-top h2 { font-size: 19px; }
+  .course-detail-hero h1 { font-size: 26px; }
+}
+
+@media (max-width: 520px) {
+  .classroom-hero h1,
+  .exam-intro h1 { font-size: 26px; }
+  .course-card-top h2 { font-size: 19px; }
+  .course-detail-hero h1 { font-size: 24px; }
+}

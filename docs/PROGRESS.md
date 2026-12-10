@@ -152,12 +152,17 @@ npm run dev
 - เพิ่ม `POST /api/register` และเชื่อมฟอร์มใน `app/auth-page.tsx` → สมัคร/เข้าสู่ระบบสำเร็จแล้วไปที่ `/home`
 - เพิ่ม `lib/supabase.ts` (เรียก RPC ฝั่งเซิร์ฟเวอร์เท่านั้น) และ `types/next-auth.d.ts`
 - ไฟล์ migration: `database/migrations/20261210_0001_init_schema_and_auth.sql`
+- เพิ่ม Google OAuth: ตรวจอีเมล `@msu.ac.th` ที่ผ่านการ verify + `hd` ฝั่งเซิร์ฟเวอร์, ฟังก์ชัน `ipass_google_signin` ผูก/สร้างบัญชี STUDENT และปฏิเสธบัญชี `SUSPENDED`, เก็บ `user_id`/`role` จากฐานข้อมูลลง JWT (migration `20261210_0002_google_signin.sql`)
+- ปรับหน้า `/login` และ `/register` ตามดีไซน์ใหม่ (`app/auth-page.tsx` + `app/auth.css`): การ์ดกลางจอ, ภาพประกอบสองข้าง, สลับโหมดสว่าง/มืด, แสดงรหัสผ่านได้, ปุ่ม Google
+- ล็อกไม่ให้ผู้ใช้ที่ล็อกอินแล้วกลับไปหน้า `/login` หรือ `/register`: การ์ดฝั่งเซิร์ฟเวอร์ (`app/auth-guard.ts`) ตอบ `307` ไป `/home`, ฝั่ง client เช็ค `/api/auth/session` ซ้ำเมื่อ `pageshow` (รองรับ bfcache) และเปลี่ยนประวัติเบราว์เซอร์ด้วย `router.replace`/`location.replace`
+- เปลี่ยนการเข้าสู่ระบบด้วยรหัสผ่านเป็น **รหัสนิสิต 11 หลัก** (ยังรับอีเมลได้ด้วย) และบังคับกรอกรหัสนิสิตตอนสมัคร (migration `20261210_0003_login_identifier.sql`, RPC `ipass_login` รับ `p_identifier`)
 - ทดสอบแล้ว: register `201`, login ถูกต้อง → `/home` `200`, รหัสผ่านผิด → `401`, ไม่มี session เข้า `/home` → `307 /login`, ยิง REST ตรงที่ตาราง `users` → `401 permission denied`
+- ทดสอบเพิ่ม: รหัสนิสิตผิดรูปแบบ → `400 invalid_student_no`, รหัสนิสิตซ้ำ → `409 student_no_exists`, อีเมลนอกโดเมน → `400 invalid_email`, รหัสผ่านสั้น → `400 weak_password`, login ด้วยอีเมลก็ยังใช้ได้
 - `npm run lint`, `npx tsc --noEmit`, `npm run build` ผ่านทั้งหมด
 
 ## 8. แนวทางพัฒนาต่อ
 
-1. ทดสอบ Google login ด้วยบัญชี `@msu.ac.th` จริงให้ครบ flow ถึง callback และ `/home`
+1. ทดสอบ Google login ด้วยบัญชี `@msu.ac.th` จริง — สำเร็จแล้วหนึ่งบัญชี (มี `google_sub` ในฐานข้อมูล) เหลือทดสอบปฏิเสธบัญชีนอกโดเมนและบัญชีถูกระงับ
 2. ตัดสินใจ schema ระหว่าง `schema.sql` กับ ERD ใหม่ แล้วทำ migration
 3. วางโครง FastAPI และ API contract สำหรับ auth/courses/problems/exams
 4. ทำ Docker runner proof-of-concept และ grading flow

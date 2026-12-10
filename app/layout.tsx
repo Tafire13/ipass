@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./auth.css";
+import "./home/home.css";
 
 export const metadata: Metadata = {
   title: "IPASS | ระบบจัดการสอบเขียนโปรแกรม",

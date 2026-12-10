@@ -1,0 +1,523 @@
+/* ==========================================================================
+   IPASS auth screens (login / register)
+   Scoped under .ipass-auth so it never leaks into the rest of the app.
+   ========================================================================== */
+
+.ipass-auth {
+  --auth-paper: #f7f2e8;
+  --auth-paper-2: #efe6d6;
+  --auth-card: #fffdf7;
+  --auth-ink: #232d3a;
+  --auth-muted: #8b8477;
+  --auth-line: #e6dccb;
+  --auth-line-strong: #d7c9b1;
+  --auth-accent: #d96e20;
+  --auth-accent-ink: #a9540f;
+  --auth-btn-bg: #232d3a;
+  --auth-btn-ink: #fbf6ec;
+  --auth-danger: #a3342a;
+  --auth-danger-bg: rgba(178, 59, 46, 0.08);
+  --auth-danger-line: rgba(178, 59, 46, 0.25);
+  --auth-shadow: 0 28px 70px rgba(70, 52, 28, 0.12);
+  --auth-focus: rgba(217, 110, 32, 0.16);
+
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(120% 90% at 50% 0%, #fbf7ef 0%, var(--auth-paper) 45%, var(--auth-paper-2) 100%);
+  color: var(--auth-ink);
+  font-family: "Noto Sans Thai", "IBM Plex Sans Thai", Arial, Tahoma, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ipass-auth[data-theme="dark"] {
+  --auth-paper: #14120f;
+  --auth-paper-2: #1b1815;
+  --auth-card: #1e1b17;
+  --auth-ink: #f2ead9;
+  --auth-muted: #a49a87;
+  --auth-line: #332e26;
+  --auth-line-strong: #483f33;
+  --auth-accent: #e08038;
+  --auth-accent-ink: #f0a163;
+  --auth-btn-bg: #f0e7d7;
+  --auth-btn-ink: #1b1815;
+  --auth-danger: #f2a29a;
+  --auth-danger-bg: rgba(242, 162, 154, 0.09);
+  --auth-danger-line: rgba(242, 162, 154, 0.28);
+  --auth-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
+  --auth-focus: rgba(224, 128, 56, 0.22);
+  background: radial-gradient(120% 90% at 50% 0%, #1c1915 0%, var(--auth-paper) 55%, #100e0c 100%);
+}
+
+.ipass-auth *,
+.ipass-auth *::before,
+.ipass-auth *::after {
+  box-sizing: border-box;
+}
+
+.ipass-skip {
+  position: absolute;
+  left: 16px;
+  top: -60px;
+  z-index: 10;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--auth-ink);
+  color: var(--auth-btn-ink);
+  font-size: 13px;
+  text-decoration: none;
+  transition: top 0.2s ease;
+}
+
+.ipass-skip:focus {
+  top: 16px;
+}
+
+/* Top bar ---------------------------------------------------------------- */
+
+.ipass-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px clamp(18px, 4vw, 56px);
+}
+
+.ipass-topbar__brand {
+  text-decoration: none;
+  color: inherit;
+}
+
+.ipass-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ipass-brand__mark {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--auth-ink);
+  color: var(--auth-btn-ink);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.ipass-brand__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.ipass-brand__copy small {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--auth-muted);
+}
+
+.ipass-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 15px;
+  border: 1px solid var(--auth-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--auth-muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease;
+}
+
+.ipass-theme:hover {
+  border-color: var(--auth-line-strong);
+  color: var(--auth-ink);
+}
+
+.ipass-theme__symbol {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--auth-accent);
+}
+
+/* Layout ----------------------------------------------------------------- */
+
+.ipass-auth__main {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: clamp(20px, 4vh, 54px) 20px clamp(28px, 5vh, 56px);
+  overflow: hidden;
+}
+
+.ipass-card {
+  position: relative;
+  z-index: 1;
+  width: min(432px, 100%);
+  padding: clamp(26px, 4vw, 40px);
+  border: 1px solid var(--auth-line);
+  border-radius: 20px;
+  background: var(--auth-card);
+  box-shadow: var(--auth-shadow);
+}
+
+.ipass-card__head {
+  margin-bottom: 24px;
+}
+
+.ipass-card__head h1 {
+  margin: 0 0 8px;
+  font-size: clamp(25px, 3vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.ipass-card__head p {
+  margin: 0;
+  color: var(--auth-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+/* Artwork ---------------------------------------------------------------- */
+
+.ipass-art {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--auth-line-strong);
+}
+
+.ipass-art__left,
+.ipass-art__right {
+  position: absolute;
+  top: 50%;
+  width: min(23vw, 330px);
+  height: auto;
+  transform: translateY(-50%);
+  opacity: 0.92;
+}
+
+.ipass-art__left {
+  left: clamp(-40px, 1.5vw, 48px);
+}
+
+.ipass-art__right {
+  right: clamp(-30px, 2vw, 64px);
+}
+
+.art-line,
+.art-ground {
+  fill: none;
+  stroke: var(--auth-line-strong);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.art-ground {
+  stroke: var(--auth-line);
+}
+
+.art-paper {
+  fill: var(--auth-card);
+  stroke: var(--auth-line-strong);
+  stroke-width: 1.4;
+}
+
+.art-accent {
+  fill: var(--auth-accent);
+  opacity: 0.16;
+}
+
+.art-dot {
+  fill: var(--auth-accent);
+  opacity: 0.45;
+}
+
+.art-dot-outline {
+  fill: none;
+  stroke: var(--auth-line-strong);
+  stroke-width: 1.6;
+}
+
+.art-fill {
+  fill: var(--auth-ink);
+  opacity: 0.07;
+}
+
+.art-skin {
+  fill: var(--auth-accent);
+  opacity: 0.28;
+}
+
+/* Form ------------------------------------------------------------------- */
+
+.ipass-form {
+  display: grid;
+  gap: 15px;
+}
+
+.ipass-field {
+  display: grid;
+  gap: 7px;
+}
+
+.ipass-field label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--auth-ink);
+}
+
+.ipass-required {
+  color: var(--auth-accent);
+}
+
+.ipass-field input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--auth-line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--auth-ink);
+  font: inherit;
+  font-size: 14px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.ipass-field input::placeholder {
+  color: var(--auth-muted);
+  opacity: 0.75;
+}
+
+.ipass-field input:focus {
+  outline: none;
+  border-color: var(--auth-accent);
+  box-shadow: 0 0 0 3px var(--auth-focus);
+}
+
+.ipass-password {
+  position: relative;
+}
+
+.ipass-password input {
+  padding-right: 48px;
+}
+
+.ipass-password__toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--auth-muted);
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.ipass-password__toggle:hover {
+  background: var(--auth-paper-2);
+  color: var(--auth-ink);
+}
+
+.ipass-password__toggle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Buttons ---------------------------------------------------------------- */
+
+.ipass-btn {
+  width: 100%;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+
+.ipass-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.ipass-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ipass-btn--primary {
+  border: 0;
+  background: var(--auth-btn-bg);
+  color: var(--auth-btn-ink);
+  font-weight: 700;
+}
+
+.ipass-btn--primary:hover:not(:disabled) {
+  background: var(--auth-accent);
+  color: #fff;
+}
+
+.ipass-btn--ghost {
+  border: 1px solid var(--auth-line);
+  background: transparent;
+  color: var(--auth-ink);
+  font-size: 13.5px;
+}
+
+.ipass-btn--ghost:hover:not(:disabled) {
+  border-color: var(--auth-line-strong);
+  background: var(--auth-paper-2);
+}
+
+.ipass-google-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.ipass-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0;
+  color: var(--auth-muted);
+  font-size: 11.5px;
+}
+
+.ipass-divider::before,
+.ipass-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--auth-line);
+}
+
+.ipass-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--auth-danger-line);
+  border-radius: 9px;
+  background: var(--auth-danger-bg);
+  color: var(--auth-danger);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.ipass-switch {
+  margin: 22px 0 0;
+  color: var(--auth-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.ipass-switch a {
+  color: var(--auth-accent-ink);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.18s ease;
+}
+
+.ipass-switch a:hover {
+  border-bottom-color: currentColor;
+}
+
+.ipass-auth__footer {
+  position: relative;
+  z-index: 1;
+  color: var(--auth-muted);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+/* Responsive ------------------------------------------------------------- */
+
+@media (min-width: 1180px) {
+  .ipass-art {
+    display: block;
+  }
+}
+
+@media (max-width: 600px) {
+  .ipass-topbar {
+    padding: 16px 18px;
+  }
+
+  .ipass-brand__mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 12.5px;
+  }
+
+  .ipass-brand__copy {
+    font-size: 13.5px;
+  }
+
+  .ipass-brand__copy small {
+    font-size: 8.5px;
+  }
+
+  .ipass-theme {
+    padding: 8px 12px;
+    font-size: 10.5px;
+  }
+
+  .ipass-theme__symbol {
+    display: none;
+  }
+
+  .ipass-auth__main {
+    padding: 12px 16px 28px;
+  }
+
+  .ipass-card {
+    border-radius: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ipass-auth *,
+  .ipass-auth *::before,
+  .ipass-auth *::after {
+    transition: none !important;
+  }
+}

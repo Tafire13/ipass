@@ -1,12 +1,16 @@
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
-import { findUserByCredentials } from "./lib/supabase";
+import { findUserByCredentials, signInWithGoogle } from "./lib/supabase";
 
 const googleClientId = process.env.GOOGLE_CLIENT_ID ?? "";
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET ?? "";
 
+const ALLOWED_GOOGLE_DOMAIN = "msu.ac.th";
+
 type GoogleProfileClaims = {
+  sub?: string;
+  name?: string;
   email?: string;
   email_verified?: boolean;
   hd?: string;
@@ -19,28 +23,28 @@ export const authOptions: NextAuthOptions = {
       clientSecret: googleClientSecret,
       authorization: {
         params: {
-          hd: "msu.ac.th",
+          hd: ALLOWED_GOOGLE_DOMAIN,
           prompt: "select_account",
         },
       },
     }),
     CredentialsProvider({
       id: "credentials",
-      name: "อีเมลและรหัสผ่าน",
+      name: "รหัสนิสิตและรหัสผ่าน",
       credentials: {
-        email: { label: "อีเมลมหาวิทยาลัย", type: "email" },
+        identifier: { label: "รหัสนิสิต", type: "text" },
         password: { label: "รหัสผ่าน", type: "password" },
       },
       async authorize(credentials) {
-        const email = credentials?.email?.trim().toLowerCase() ?? "";
+        const identifier = credentials?.identifier?.trim() ?? "";
         const password = credentials?.password ?? "";
 
-        if (!email || !password) {
+        if (!identifier || !password) {
           return null;
         }
 
         try {
-          const account = await findUserByCredentials(email, password);
+          const account = await findUserByCredentials(identifier, password);
 
           if (!account || account.status !== "ACTIVE") {
             return null;
@@ -65,18 +69,51 @@ export const authOptions: NextAuthOptions = {
     error: "/login",
   },
   callbacks: {
-    async signIn({ account, profile }) {
+    async signIn({ user, account, profile }) {
       if (account?.provider !== "google") {
         return true;
       }
 
-      const { email, email_verified, hd } = (profile ?? {}) as GoogleProfileClaims;
-      return (
-        typeof email === "string" &&
-        email.toLowerCase().endsWith("@msu.ac.th") &&
-        email_verified === true &&
-        hd === "msu.ac.th"
-      );
+      const claims = (profile ?? {}) as GoogleProfileClaims;
+      const email = typeof claims.email === "string" ? claims.email.trim().toLowerCase() : "";
+      const googleSub = typeof claims.sub === "string" ? claims.sub.trim() : "";
+
+      // Only verified @msu.ac.th Workspace accounts may sign in.
+      if (!email.endsWith(`@${ALLOWED_GOOGLE_DOMAIN}`) || claims.email_verified !== true) {
+        return false;
+      }
+
+      if (claims.hd && claims.hd !== ALLOWED_GOOGLE_DOMAIN) {
+        return false;
+      }
+
+      if (!googleSub) {
+        return false;
+      }
+
+      try {
+        const record = await signInWithGoogle({
+          email,
+          googleSub,
+          fullname: typeof claims.name === "string" ? claims.name : "",
+        });
+
+        if (record.status !== "ACTIVE") {
+          return false;
+        }
+
+        // The same user object reaches the jwt callback, so the database
+        // identity and role are persisted into the session token.
+        user.id = String(record.user_id);
+        user.email = record.email;
+        user.name = record.fullname;
+        user.role = record.role;
+
+        return true;
+      } catch (error) {
+        console.error("[auth] google sign-in failed", error);
+        return false;
+      }
     },
     async jwt({ token, user }) {
       if (user) {
