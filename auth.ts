@@ -1,4 +1,5 @@
 import type { NextAuthOptions } from "next-auth";
+import { createHash, timingSafeEqual } from "node:crypto";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import { findUserByCredentials, signInWithGoogle } from "./lib/supabase";
@@ -7,6 +8,9 @@ const googleClientId = process.env.GOOGLE_CLIENT_ID ?? "";
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET ?? "";
 
 const ALLOWED_GOOGLE_DOMAIN = "msu.ac.th";
+const demoEmail = "ipass.teacher@msu.ac.th";
+const demoId = "local-demo-instructor";
+const demoHash = process.env.NODE_ENV === "development" ? process.env.IPASS_DEMO_INSTRUCTOR_HASH : undefined;
 
 type GoogleProfileClaims = {
   sub?: string;
@@ -30,9 +34,9 @@ export const authOptions: NextAuthOptions = {
     }),
     CredentialsProvider({
       id: "credentials",
-      name: "รหัสนิสิตและรหัสผ่าน",
+      name: "บัญชี IPASS",
       credentials: {
-        identifier: { label: "รหัสนิสิต", type: "text" },
+        identifier: { label: "รหัสนิสิตหรืออีเมลมหาวิทยาลัย", type: "text" },
         password: { label: "รหัสผ่าน", type: "password" },
       },
       async authorize(credentials) {
@@ -41,6 +45,14 @@ export const authOptions: NextAuthOptions = {
 
         if (!identifier || !password) {
           return null;
+        }
+
+        if (demoHash && identifier.toLowerCase() === demoEmail) {
+          const digest = createHash("sha256").update(password).digest();
+          if (!/^[a-f0-9]{64}$/.test(demoHash) || !timingSafeEqual(digest, Buffer.from(demoHash, "hex"))) {
+            return null;
+          }
+          return { id: demoId, email: demoEmail, name: "อาจารย์ทดสอบ", role: "INSTRUCTOR" };
         }
 
         try {
@@ -125,7 +137,7 @@ export const authOptions: NextAuthOptions = {
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.userId ?? token.sub ?? "";
-        session.user.role = token.role ?? "STUDENT";
+        session.user.role = session.user.id === demoId && !demoHash ? "STUDENT" : token.role ?? "STUDENT";
       }
       return session;
     },

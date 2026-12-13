@@ -1,15 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../../../auth";
+import { reviewCode } from "./review";
+import { awardedPercent, passThreshold, reserveReview } from "../../../exam/demo-awards";
+import { examples } from "../../../exam/examples";
 
 const MAX_BODY_BYTES = 160 * 1024;
 const MAX_SOURCE_BYTES = 100 * 1024;
-const MAX_STDIN_BYTES = 32 * 1024;
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 const DEVELOPMENT_TIMEOUT_MS = 12_000;
 const RUNNER_IMAGE = "ipass-runner:local";
@@ -30,9 +29,10 @@ const LANGUAGES: Record<LanguageId, LanguageConfig> = {
 };
 
 type RunRequest = {
+  review?: boolean;
   language?: unknown;
   sourceCode?: unknown;
-  stdin?: unknown;
+  exampleIndex?: unknown;
 };
 
 type RunResult = {
@@ -61,8 +61,8 @@ function forceRemoveContainer(containerName: string) {
 
 function runContainer(
   containerName: string,
-  sourceDirectory: string,
-  command: string,
+  source: Buffer,
+  language: LanguageConfig,
   stdin: string,
 ): Promise<RunResult> {
   return new Promise((resolve) => {
@@ -71,9 +71,8 @@ function runContainer(
       "run", "--rm", "--interactive", "--name", containerName,
       "--network=none",
       "--read-only",
-      "--tmpfs", "/tmp:rw,nosuid,size=128m",
-      "--mount", `type=bind,source=${sourceDirectory},target=/workspace,readonly`,
-      "--workdir=/workspace",
+      "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=128m,mode=1777",
+      "--workdir=/tmp",
       "--user=10001:10001",
       "--memory=512m",
       "--pids-limit=64",
@@ -83,7 +82,9 @@ function runContainer(
       "--env=TMPDIR=/tmp",
       "--env=PYTHONDONTWRITEBYTECODE=1",
       RUNNER_IMAGE,
-      "sh", "-c", command,
+      // Read exactly the UTF-8 source bytes. The remaining stdin belongs to the program.
+      "sh", "-c", 'head -c "$1" > "$2" || exit 125; exec sh -c "$3"',
+      "ipass", String(source.length), language.filename, language.command,
     ];
 
     let child: ChildProcessWithoutNullStreams;
@@ -148,6 +149,8 @@ function runContainer(
         finish({ status: "timeout", stdout, stderr, exitCode, durationMs: 0, error: "หยุดการทำงานเมื่อครบเวลา 12 วินาที (ค่าทดลองในเครื่อง)" });
       } else if (outputLimitReached) {
         finish({ status: "output_limit", stdout, stderr, exitCode, durationMs: 0, error: "ผลลัพธ์เกินขนาดที่กำหนดสำหรับการทดลอง" });
+      } else if (exitCode === 125) {
+        finish({ status: "runner_error", stdout: "", stderr: "", exitCode, durationMs: 0, error: "Docker เปิด container ไม่ได้ ตรวจสอบ Docker Desktop และ image ของ runner" });
       } else if (exitCode === 0) {
         finish({ status: "success", stdout, stderr, exitCode, durationMs: 0 });
       } else {
@@ -156,11 +159,15 @@ function runContainer(
     });
 
     child.stdin.on("error", () => undefined);
-    child.stdin.end(stdin);
+    child.stdin.write(source);
+    child.stdin.end(stdin, "utf8");
   });
 }
 
 export async function POST(request: Request) {
+  if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
+    return NextResponse.json({ error: "json_required" }, { status: 415 });
+  }
   if (process.env.NODE_ENV !== "development") {
     return NextResponse.json({ error: "runner_available_only_in_development" }, { status: 404 });
   }
@@ -177,13 +184,23 @@ export async function POST(request: Request) {
 
   let rawBody: string;
   try {
-    rawBody = await request.text();
+    const reader = request.body?.getReader();
+    if (!reader) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return NextResponse.json({ error: "request_too_large" }, { status: 413 });
+      }
+      chunks.push(value);
+    }
+    rawBody = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
   } catch {
     return NextResponse.json({ error: "invalid_request" }, { status: 400 });
-  }
-
-  if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
-    return NextResponse.json({ error: "request_too_large" }, { status: 413 });
   }
 
   let body: RunRequest;
@@ -193,32 +210,84 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
 
-  if (!isRecord(body) || !isLanguageId(body.language) || typeof body.sourceCode !== "string" || typeof body.stdin !== "string") {
+  if (!isRecord(body) || Object.keys(body).some(key => !["language", "sourceCode", "exampleIndex", "review"].includes(key))
+    || !isLanguageId(body.language) || typeof body.sourceCode !== "string" || body.sourceCode.includes("\0")
+    || typeof body.review !== "boolean" || typeof body.exampleIndex !== "number"
+    || !Number.isInteger(body.exampleIndex) || !examples[body.exampleIndex]) {
     return NextResponse.json({ error: "invalid_run_request" }, { status: 400 });
   }
 
-  if (Buffer.byteLength(body.sourceCode, "utf8") > MAX_SOURCE_BYTES || Buffer.byteLength(body.stdin, "utf8") > MAX_STDIN_BYTES) {
+  if (Buffer.byteLength(body.sourceCode, "utf8") > MAX_SOURCE_BYTES) {
     return NextResponse.json({ error: "source_or_input_too_large" }, { status: 413 });
   }
 
-  const language = LANGUAGES[body.language];
-  const containerName = `ipass-run-${randomUUID()}`;
-  let sourceDirectory: string | undefined;
+  const { language, sourceCode, exampleIndex } = body;
+  const email = session.user.email;
+  if (!body.review) {
+    const result = await executeCases(language, sourceCode, exampleIndex, false, request.signal);
+    return Array.isArray(result) ? NextResponse.json(result[0]) : result;
+  }
+
+  const reservation = await reserveReview(email);
+  if (!reservation) return NextResponse.json({ error: "review_busy" }, { status: 409 });
+  try {
+    const saved = await awardedPercent(email);
+    if (saved !== null) return NextResponse.json({ percent: saved, locked: true });
+
+    const threshold = passThreshold();
+    const results = await executeCases(language, sourceCode, exampleIndex, true, request.signal);
+    if (!Array.isArray(results)) return results;
+    if (results.some(result => result.stdout.length > 2048)) {
+      return NextResponse.json({ error: "review_unavailable" }, { status: 422 });
+    }
+    const comparisons = examples.map(({ input, output }, index) => {
+      const { status, stdout } = results[index];
+      return {
+        input, expected: output, status,
+        actual: stdout.replace(/[^0-9+\-., \t\r\n]/gu, "?"),
+        exact: status === "success" && stdout === output,
+      };
+    });
+    const review = await reviewCode({ language, sourceCode, cases: comparisons });
+    if (!("percent" in review) || typeof review.percent !== "number") {
+      return NextResponse.json({ error: "review_unavailable" }, { status: 502 });
+    }
+    const locked = review.percent >= threshold;
+    if (locked) await reservation.award(review.percent, threshold);
+    return NextResponse.json({ percent: review.percent, locked });
+  } finally {
+    await reservation.release();
+  }
+}
+
+async function executeCases(
+  languageId: LanguageId,
+  sourceCode: string,
+  exampleIndex: number,
+  review: boolean,
+  signal: AbortSignal,
+) {
+  const language = LANGUAGES[languageId];
+  const selected = examples[exampleIndex];
+  const cases = review ? examples : [selected];
+  const results: RunResult[] = [];
+  const source = Buffer.from(sourceCode, "utf8");
 
   try {
-    sourceDirectory = await mkdtemp(path.join(tmpdir(), "ipass-run-"));
-    await writeFile(path.join(sourceDirectory, language.filename), body.sourceCode, { encoding: "utf8", mode: 0o600 });
-    const result = await runContainer(containerName, sourceDirectory, language.command, body.stdin);
-    return NextResponse.json(result);
+    for (const example of cases) {
+      if (signal.aborted) return new Response(null, { status: 499 });
+      const result = await runContainer(`ipass-run-${randomUUID()}`, source, language, example.input + "\n");
+      if (result.status === "runner_error") return NextResponse.json(review ? { error: "runner_error" } : result, { status: 503 });
+      results.push(result);
+    }
   } catch (error) {
     console.error("[exam-runner] failed to start container", error);
+    if (review) return NextResponse.json({ error: "runner_error" }, { status: 503 });
     return NextResponse.json(
       { status: "runner_error", stdout: "", stderr: "", exitCode: null, durationMs: 0, error: "เริ่ม Docker runner ไม่สำเร็จ ตรวจสอบ image ipass-runner:local" },
       { status: 503 },
     );
-  } finally {
-    if (sourceDirectory) {
-      await rm(sourceDirectory, { recursive: true, force: true }).catch(() => undefined);
-    }
   }
+
+  return results;
 }

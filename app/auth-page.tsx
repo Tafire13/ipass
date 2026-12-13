@@ -202,7 +202,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         const session = (await response.json()) as { user?: { email?: string } } | null;
 
         if (active && session?.user?.email) {
-          router.replace("/home");
+          router.replace("/");
         }
       } catch {
         // Ignore network errors; the server guard remains the source of truth.
@@ -244,7 +244,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           csrfToken,
-          callbackUrl: `${window.location.origin}/home`,
+          callbackUrl: window.location.origin + "/",
           json: "true",
         }),
       });
@@ -275,7 +275,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
     const email = String(data.get("email") ?? "").trim().toLowerCase();
 
     if (!identifier) {
-      setNotice("กรุณากรอกรหัสนิสิต");
+      setNotice(isRegister ? "กรุณากรอกรหัสนิสิต" : "กรุณากรอกรหัสนิสิตหรืออีเมลมหาวิทยาลัย");
       return;
     }
 
@@ -290,8 +290,8 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         return;
       }
 
-      if (!email.endsWith("@msu.ac.th")) {
-        setNotice("กรุณาใช้อีเมลมหาวิทยาลัยที่ลงท้ายด้วย @msu.ac.th");
+      if (email !== identifier + "@msu.ac.th") {
+        setNotice("กรุณาใช้อีเมลที่ตรงกับรหัสนิสิต เช่น " + identifier + "@msu.ac.th");
         return;
       }
     }
@@ -327,18 +327,18 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
       const result = await signIn("credentials", {
         identifier,
         password,
-        callbackUrl: "/home",
+        callbackUrl: "/",
         redirect: false,
       });
 
       if (!result || result.error) {
-        setNotice("รหัสนิสิตหรือรหัสผ่านไม่ถูกต้อง หรือบัญชีถูกระงับการใช้งาน");
+        setNotice("ข้อมูลเข้าสู่ระบบไม่ถูกต้อง หรือบัญชีถูกระงับการใช้งาน");
         return;
       }
 
       // Replace instead of push so the login page cannot be reached with the
       // browser back button after a successful sign-in.
-      router.replace("/home");
+      router.replace("/");
       router.refresh();
     } catch {
       setNotice("เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
@@ -378,21 +378,21 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
             <p>
               {isRegister
                 ? "กรอกรหัสนิสิตและข้อมูลส่วนตัวเพื่อเริ่มใช้งาน IPASS"
-                : "กรอกรหัสนิสิตและรหัสผ่านเพื่อเข้าสู่ระบบของคุณ"}
+                : "นิสิตใช้รหัสนิสิตหรืออีเมล อาจารย์ใช้อีเมลมหาวิทยาลัย"}
             </p>
           </div>
 
           <form className="ipass-form" onSubmit={handleSubmit}>
             <div className="ipass-field">
               <label htmlFor="identifier">
-                รหัสนิสิต <span className="ipass-required" aria-hidden="true">*</span>
+                {isRegister ? "รหัสนิสิต" : "รหัสนิสิตหรืออีเมลมหาวิทยาลัย"} <span className="ipass-required" aria-hidden="true">*</span>
               </label>
               <input
                 id="identifier"
                 name="identifier"
-                inputMode="numeric"
+                inputMode={isRegister ? "numeric" : "email"}
                 autoComplete="username"
-                placeholder="เช่น 67011212***"
+                placeholder={isRegister ? "รหัสนิสิต 11 หลัก" : "รหัสนิสิต หรือ name@msu.ac.th"}
                 maxLength={isRegister ? 11 : undefined}
                 required
               />
@@ -424,7 +424,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
                   name="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="name@msu.ac.th"
+                  placeholder="รหัสนิสิต@msu.ac.th"
                   required
                 />
               </div>
