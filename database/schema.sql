@@ -1,176 +1,218 @@
 -- ============================================================================
--- IPASS Database Schema (PostgreSQL / Supabase)
--- 13 Tables, 18 Relationships
+-- IPASS (Intelligent Programming Assessment & Sandbox System)
+-- Database Schema for PostgreSQL / Supabase (15 Tables)
 -- ============================================================================
 
--- 1. ตาราง roles (บทบาทผู้ใช้งาน)
+-- 1. roles: บทบาทผู้ใช้งานมาตรฐาน (RBAC)
 CREATE TABLE roles (
-    role_id SERIAL PRIMARY KEY,
-    role_name VARCHAR(30) UNIQUE NOT NULL, -- 'SUPER_ADMIN', 'INSTRUCTOR', 'STUDENT'
+    role_id     SERIAL PRIMARY KEY,
+    role_name   VARCHAR(30) NOT NULL UNIQUE,
     description TEXT
 );
 
--- 2. ตาราง languages (ภาษาโปรแกรมมิ่งที่รองรับ)
+-- 2. languages: ภาษาโปรแกรมที่ระบบรองรับ
 CREATE TABLE languages (
-    language_id SERIAL PRIMARY KEY,
-    language_code VARCHAR(30) UNIQUE NOT NULL, -- 'PYTHON_3_12', 'CPP_17', 'JAVA_17', 'C_11'
-    display_name VARCHAR(50) NOT NULL,
-    version VARCHAR(30),
-    is_active BOOLEAN NOT NULL DEFAULT TRUE
+    language_id   SERIAL PRIMARY KEY,
+    language_code VARCHAR(30) NOT NULL UNIQUE,
+    display_name  VARCHAR(50) NOT NULL,
+    version       VARCHAR(30),
+    is_active     BOOLEAN NOT NULL DEFAULT TRUE
 );
 
--- 3. ตาราง users (ข้อมูลผู้ใช้งาน)
+-- 3. users: ข้อมูลบัญชีผู้ใช้งานและสิทธิ์
 CREATE TABLE users (
-    user_id SERIAL PRIMARY KEY,
-    role_id INT NOT NULL REFERENCES roles(role_id) ON DELETE RESTRICT,
-    student_no VARCHAR(20) UNIQUE, -- NULL สำหรับอาจารย์และแอดมิน
-    email VARCHAR(100) UNIQUE NOT NULL, -- @msu.ac.th
-    password_hash VARCHAR(255), -- NULL กรณีล็อกอินผ่าน Google OAuth อย่างเดียว
-    google_sub VARCHAR(100) UNIQUE,
-    fullname VARCHAR(150) NOT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE', -- 'ACTIVE', 'SUSPENDED'
-    last_login_at TIMESTAMP,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    user_id       BIGSERIAL PRIMARY KEY,
+    role_id       INT NOT NULL REFERENCES roles(role_id) ON DELETE RESTRICT,
+    student_no    VARCHAR(20) UNIQUE,
+    email         VARCHAR(100) NOT NULL UNIQUE,
+    password_hash VARCHAR(255),
+    google_sub    VARCHAR(255) UNIQUE,
+    fullname      VARCHAR(150) NOT NULL,
+    status        VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'
+                  CHECK (status IN ('ACTIVE', 'SUSPENDED')),
+    last_login_at TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 4. ตาราง exams (ข้อมูลรอบการสอบ)
+-- 4. courses: รายวิชาที่อาจารย์สร้าง
+CREATE TABLE courses (
+    course_id     BIGSERIAL PRIMARY KEY,
+    instructor_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
+    course_code   VARCHAR(20) NOT NULL,
+    course_name   VARCHAR(150) NOT NULL,
+    semester      VARCHAR(20) NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 5. user_courses: รายชื่อสมาชิก/นิสิตในแต่ละรายวิชา (M:N)
+CREATE TABLE user_courses (
+    user_course_id BIGSERIAL PRIMARY KEY,
+    user_id        BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    course_id      BIGINT NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    enrolled_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_user_courses UNIQUE (user_id, course_id)
+);
+
+-- 6. exams: ข้อมูลรอบสอบและสถานะการอนุมัติเผยแพร่
 CREATE TABLE exams (
-    exam_id SERIAL PRIMARY KEY,
-    instructor_id INT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    title VARCHAR(200) NOT NULL,
-    description TEXT,
-    is_public BOOLEAN NOT NULL DEFAULT FALSE, -- TRUE = เปิดทั่วไป, FALSE = จำกัดเฉพาะ Whitelist
-    room_code VARCHAR(50),
-    opens_at TIMESTAMP NOT NULL,
-    closes_at TIMESTAMP NOT NULL,
-    allow_review BOOLEAN NOT NULL DEFAULT FALSE,
+    exam_id             BIGSERIAL PRIMARY KEY,
+    course_id           BIGINT NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    instructor_id       BIGINT NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
+    title               VARCHAR(200) NOT NULL,
+    description         TEXT,
+    is_public           BOOLEAN NOT NULL DEFAULT TRUE,
+    is_approved         BOOLEAN NOT NULL DEFAULT FALSE,
+    room_code           VARCHAR(50),
+    opens_at            TIMESTAMPTZ NOT NULL,
+    closes_at           TIMESTAMPTZ NOT NULL,
+    allow_review        BOOLEAN NOT NULL DEFAULT FALSE,
     leaderboard_enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    status VARCHAR(20) NOT NULL DEFAULT 'DRAFT', -- 'DRAFT', 'OPEN', 'CLOSED', 'ARCHIVED'
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    status              VARCHAR(20) NOT NULL DEFAULT 'DRAFT'
+                        CHECK (status IN ('DRAFT', 'OPEN', 'CLOSED')),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_exam_time CHECK (closes_at > opens_at)
 );
 
--- 5. ตาราง exam_whitelists (รายชื่อนิสิตที่มีสิทธิ์เข้าสอบ)
+-- 7. exam_whitelists: รายชื่อสิทธิ์เข้าสอบเฉพาะบุคคล (กรณี is_public = FALSE)
 CREATE TABLE exam_whitelists (
-    whitelist_id SERIAL PRIMARY KEY,
-    exam_id INT NOT NULL REFERENCES exams(exam_id) ON DELETE CASCADE,
-    student_id INT REFERENCES users(user_id) ON DELETE SET NULL, -- Optional (|o) ผูกเมื่อมีบัญชีในระบบ
+    whitelist_id  BIGSERIAL PRIMARY KEY,
+    exam_id       BIGINT NOT NULL REFERENCES exams(exam_id) ON DELETE CASCADE,
+    student_id    BIGINT REFERENCES users(user_id) ON DELETE SET NULL,
     student_email VARCHAR(100) NOT NULL,
-    added_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    UNIQUE (exam_id, student_email)
+    added_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_exam_whitelist_email UNIQUE (exam_id, student_email)
 );
 
--- 6. ตาราง problems (คลังโจทย์การเขียนโปรแกรม)
+-- 8. problems: คลังโจทย์ปัญหาและโค้ดเฉลยต้นแบบ
 CREATE TABLE problems (
-    problem_id SERIAL PRIMARY KEY,
-    instructor_id INT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    reference_language_id INT NOT NULL REFERENCES languages(language_id) ON DELETE RESTRICT,
-    problem_code VARCHAR(50) UNIQUE NOT NULL,
-    title VARCHAR(200) NOT NULL,
-    category VARCHAR(100),
-    statement TEXT NOT NULL,
-    input_description TEXT,
-    output_description TEXT,
-    max_score FLOAT NOT NULL DEFAULT 100.0,
-    time_limit_sec FLOAT NOT NULL DEFAULT 1.0,
-    memory_limit_mb INT NOT NULL DEFAULT 256,
-    library_constraint_mode VARCHAR(30) NOT NULL DEFAULT 'UNRESTRICTED', -- 'UNRESTRICTED', 'NO_LIBRARY', 'STANDARD_ONLY'
-    semantic_threshold FLOAT NOT NULL DEFAULT 95.0,
-    reference_solution TEXT,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    problem_id              BIGSERIAL PRIMARY KEY,
+    instructor_id           BIGINT NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
+    reference_language_id   INT NOT NULL REFERENCES languages(language_id) ON DELETE RESTRICT,
+    problem_code            VARCHAR(30) NOT NULL UNIQUE,
+    title                   VARCHAR(200) NOT NULL,
+    category                VARCHAR(100),
+    statement               TEXT NOT NULL,
+    input_description       TEXT,
+    output_description      TEXT,
+    max_score               DECIMAL(5,2) NOT NULL DEFAULT 100.00,
+    time_limit_sec          DECIMAL(5,2) NOT NULL DEFAULT 2.00,
+    memory_limit_mb         INT NOT NULL DEFAULT 256,
+    library_constraint_mode VARCHAR(30) NOT NULL DEFAULT 'UNRESTRICTED'
+                            CHECK (library_constraint_mode IN ('UNRESTRICTED', 'NO_LIBRARY', 'STANDARD_ONLY')),
+    semantic_threshold      DECIMAL(5,2) NOT NULL DEFAULT 95.00
+                            CHECK (semantic_threshold >= 0 AND semantic_threshold <= 100),
+    reference_solution      TEXT NOT NULL,
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 7. ตาราง problem_languages (ภาษาที่อนุญาตให้ใช้ในแต่ละโจทย์)
+-- 9. problem_languages: ภาษาโปรแกรมที่อนุญาตในแต่ละโจทย์ (M:N)
 CREATE TABLE problem_languages (
-    problem_lang_id SERIAL PRIMARY KEY,
-    problem_id INT NOT NULL REFERENCES problems(problem_id) ON DELETE CASCADE,
-    language_id INT NOT NULL REFERENCES languages(language_id) ON DELETE RESTRICT,
-    UNIQUE (problem_id, language_id)
+    problem_lang_id BIGSERIAL PRIMARY KEY,
+    problem_id      BIGINT NOT NULL REFERENCES problems(problem_id) ON DELETE CASCADE,
+    language_id     INT NOT NULL REFERENCES languages(language_id) ON DELETE RESTRICT,
+    CONSTRAINT uq_problem_languages UNIQUE (problem_id, language_id)
 );
 
--- 8. ตาราง problem_libraries (เงื่อนไขรายการ Library ของโจทย์)
+-- 10. problem_libraries: กฎการอนุญาตหรือห้ามใช้ Library ของโจทย์
 CREATE TABLE problem_libraries (
-    problem_lib_id SERIAL PRIMARY KEY,
-    problem_id INT NOT NULL REFERENCES problems(problem_id) ON DELETE CASCADE,
-    library_name VARCHAR(100) NOT NULL,
-    rule_type VARCHAR(20) NOT NULL DEFAULT 'FORBIDDEN' -- 'ALLOWED', 'FORBIDDEN'
+    problem_lib_id BIGSERIAL PRIMARY KEY,
+    problem_id     BIGINT NOT NULL REFERENCES problems(problem_id) ON DELETE CASCADE,
+    library_name   VARCHAR(100) NOT NULL,
+    rule_type      VARCHAR(20) NOT NULL CHECK (rule_type IN ('ALLOWED', 'FORBIDDEN')),
+    CONSTRAINT uq_problem_library UNIQUE (problem_id, library_name)
 );
 
--- 9. ตาราง exam_problems (การจัดชุดโจทย์เข้าสู่รอบสอบ)
+-- 11. exam_problems: การจัดชุดโจทย์ลงในรอบสอบ (M:N)
 CREATE TABLE exam_problems (
-    exam_problem_id SERIAL PRIMARY KEY,
-    exam_id INT NOT NULL REFERENCES exams(exam_id) ON DELETE CASCADE,
-    problem_id INT NOT NULL REFERENCES problems(problem_id) ON DELETE RESTRICT,
-    assigned_score FLOAT NOT NULL DEFAULT 100.0,
-    order_no INT NOT NULL DEFAULT 1,
-    UNIQUE (exam_id, problem_id)
+    exam_problem_id BIGSERIAL PRIMARY KEY,
+    exam_id         BIGINT NOT NULL REFERENCES exams(exam_id) ON DELETE CASCADE,
+    problem_id      BIGINT NOT NULL REFERENCES problems(problem_id) ON DELETE RESTRICT,
+    assigned_score  DECIMAL(5,2) NOT NULL DEFAULT 100.00,
+    order_no        INT NOT NULL DEFAULT 1,
+    CONSTRAINT uq_exam_problems UNIQUE (exam_id, problem_id)
 );
 
--- 10. ตาราง test_cases (ชุดข้อมูลทดสอบของแต่ละโจทย์)
+-- 12. test_cases: ชุดข้อมูลทดสอบ Public และ Hidden
 CREATE TABLE test_cases (
-    test_case_id SERIAL PRIMARY KEY,
-    problem_id INT NOT NULL REFERENCES problems(problem_id) ON DELETE CASCADE,
-    input_data TEXT NOT NULL,
+    test_case_id    BIGSERIAL PRIMARY KEY,
+    problem_id      BIGINT NOT NULL REFERENCES problems(problem_id) ON DELETE CASCADE,
+    input_data      TEXT NOT NULL,
     expected_output TEXT NOT NULL,
-    is_public BOOLEAN NOT NULL DEFAULT FALSE, -- TRUE = Public, FALSE = Hidden
-    score_weight FLOAT NOT NULL DEFAULT 1.0,
-    order_no INT NOT NULL DEFAULT 1
+    is_public       BOOLEAN NOT NULL DEFAULT FALSE,
+    score_weight    DECIMAL(5,2) NOT NULL DEFAULT 10.00,
+    order_no        INT NOT NULL DEFAULT 1
 );
 
--- 11. ตาราง submissions (ประวัติการส่งคำตอบของนิสิต)
+-- 13. submissions: ประวัติการส่งคำตอบของผู้สอบ
 CREATE TABLE submissions (
-    submission_id SERIAL PRIMARY KEY,
-    exam_problem_id INT NOT NULL REFERENCES exam_problems(exam_problem_id) ON DELETE CASCADE,
-    student_id INT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    language_id INT NOT NULL REFERENCES languages(language_id) ON DELETE RESTRICT,
-    attempt_no INT NOT NULL DEFAULT 1,
-    source_code TEXT NOT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'PENDING', -- 'PENDING', 'AC', 'WA', 'RE', 'CE'
-    passed_cases INT NOT NULL DEFAULT 0,
-    total_cases INT NOT NULL DEFAULT 0,
-    runtime_ms INT,
-    memory_kb INT,
-    error_message TEXT,
-    submitted_at TIMESTAMP NOT NULL DEFAULT NOW()
+    submission_id   BIGSERIAL PRIMARY KEY,
+    exam_problem_id BIGINT NOT NULL REFERENCES exam_problems(exam_problem_id) ON DELETE CASCADE,
+    student_id      BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    language_id     INT NOT NULL REFERENCES languages(language_id) ON DELETE RESTRICT,
+    attempt_no      INT NOT NULL DEFAULT 1,
+    source_code     TEXT NOT NULL,
+    status          VARCHAR(20) NOT NULL DEFAULT 'PENDING'
+                    CHECK (status IN ('PENDING', 'RUNNING', 'AC', 'WA', 'RE', 'CE', 'TLE')),
+    passed_cases    INT NOT NULL DEFAULT 0,
+    total_cases     INT NOT NULL DEFAULT 0,
+    runtime_ms      INT,
+    memory_kb       INT,
+    error_message   TEXT,
+    submitted_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 12. ตาราง submission_test_results (ผลการตรวจแยกราย Test Case)
+-- 14. submission_test_results: ผลตรวจราย Test Case ต่อการส่ง (M:N)
 CREATE TABLE submission_test_results (
-    sub_test_result_id SERIAL PRIMARY KEY,
-    submission_id INT NOT NULL REFERENCES submissions(submission_id) ON DELETE CASCADE,
-    test_case_id INT NOT NULL REFERENCES test_cases(test_case_id) ON DELETE CASCADE,
-    actual_output TEXT,
-    is_passed BOOLEAN NOT NULL DEFAULT FALSE,
-    runtime_ms INT,
-    UNIQUE (submission_id, test_case_id)
+    sub_test_result_id BIGSERIAL PRIMARY KEY,
+    submission_id      BIGINT NOT NULL REFERENCES submissions(submission_id) ON DELETE CASCADE,
+    test_case_id       BIGINT NOT NULL REFERENCES test_cases(test_case_id) ON DELETE CASCADE,
+    actual_output      TEXT,
+    is_passed          BOOLEAN NOT NULL DEFAULT FALSE,
+    runtime_ms         INT,
+    CONSTRAINT uq_submission_test_case UNIQUE (submission_id, test_case_id)
 );
 
--- 13. ตาราง evaluation_results (ผลการประเมินเชิงลึกด้วย AI / LLM - ความสัมพันธ์ 1:1)
+-- 15. evaluation_results: ผลการวิเคราะห์เชิงลึกจาก AI (1:0..1)
 CREATE TABLE evaluation_results (
-    evaluation_id SERIAL PRIMARY KEY,
-    submission_id INT UNIQUE NOT NULL REFERENCES submissions(submission_id) ON DELETE CASCADE,
-    evaluation_method VARCHAR(30) NOT NULL, -- 'EXACT_MATCH', 'LLM_SEMANTIC', 'FAILED'
-    semantic_similarity FLOAT,
-    library_compliant BOOLEAN NOT NULL DEFAULT TRUE,
-    logic_similarity FLOAT,
-    code_quality_score FLOAT,
-    final_score FLOAT NOT NULL DEFAULT 0.0,
-    ai_feedback TEXT,
-    evaluated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    evaluation_id       BIGSERIAL PRIMARY KEY,
+    submission_id       BIGINT NOT NULL UNIQUE REFERENCES submissions(submission_id) ON DELETE CASCADE,
+    evaluation_method   VARCHAR(30) NOT NULL DEFAULT 'HYBRID'
+                        CHECK (evaluation_method IN ('EXACT_MATCH', 'AI_SEMANTIC', 'HYBRID')),
+    semantic_similarity DECIMAL(5,2),
+    library_compliant   BOOLEAN NOT NULL DEFAULT TRUE,
+    logic_similarity    DECIMAL(5,2),
+    code_quality_score  DECIMAL(5,2),
+    final_score         DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+    ai_feedback         TEXT,
+    evaluated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- ============================================================================
--- Seed Data ข้อมูลตั้งต้น (Roles & Languages)
+-- Indexes สำหรับเพิ่มประสิทธิภาพการสืบค้น (Performance Indexes)
+-- ============================================================================
+CREATE INDEX idx_users_role_id ON users(role_id);
+CREATE INDEX idx_courses_instructor_id ON courses(instructor_id);
+CREATE INDEX idx_user_courses_course_id ON user_courses(course_id);
+CREATE INDEX idx_exams_course_approved ON exams(course_id, is_approved);
+CREATE INDEX idx_exam_whitelists_exam_id ON exam_whitelists(exam_id);
+CREATE INDEX idx_problems_instructor_id ON problems(instructor_id);
+CREATE INDEX idx_test_cases_problem_public ON test_cases(problem_id, is_public);
+CREATE INDEX idx_submissions_exam_problem_student ON submissions(exam_problem_id, student_id);
+CREATE INDEX idx_submissions_status ON submissions(status);
+
+-- ============================================================================
+-- Seed Data เริ่มต้น (บทบาทผู้ใช้ และภาษาโปรแกรมพื้นฐาน)
 -- ============================================================================
 INSERT INTO roles (role_name, description) VALUES
-    ('SUPER_ADMIN', 'ผู้ดูแลระบบสูงสุด จัดการบัญชีผู้ใช้ บทบาท และสถานะเซิร์ฟเวอร์'),
-    ('INSTRUCTOR', 'อาจารย์ผู้สอน จัดการคลังโจทย์ รอบสอบ และดูรายงานผลคะแนน'),
-    ('STUDENT', 'นิสิตผู้เข้าสอบ ทำข้อสอบ ทดสอบโค้ด และดูผลประเมิน');
+    ('SUPER_ADMIN', 'ผู้ดูแลระบบสูงสุด จัดการบัญชีผู้ใช้ สิทธิ์ และตรวจสอบสถานะเซิร์ฟเวอร์'),
+    ('INSTRUCTOR',  'อาจารย์ผู้สอน สร้างรายวิชา โจทย์ รอบสอบ อนุมัติรอบสอบ และส่งออกคะแนน'),
+    ('STUDENT',     'ผู้สอบ / นิสิต เข้าทำข้อสอบ รันทดสอบโค้ด ส่งคำตอบ และดูผลประเมิน');
 
-INSERT INTO languages (language_code, display_name, version) VALUES
-    ('PYTHON_3_12', 'Python', '3.12'),
-    ('CPP_17', 'C++', '17'),
-    ('JAVA_17', 'Java', '17'),
-    ('C_11', 'C', '11');
+INSERT INTO languages (language_code, display_name, version, is_active) VALUES
+    ('python3', 'Python 3', '3.12', TRUE),
+    ('cpp17',   'C++17',    'GCC 13', TRUE),
+    ('c11',     'C11',      'GCC 13', TRUE),
+    ('java17',  'Java 17',  'OpenJDK 17', TRUE);
