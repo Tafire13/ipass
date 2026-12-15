@@ -8,8 +8,6 @@ type RegisterBody = {
   studentNo?: unknown;
 };
 
-const MSU_EMAIL_PATTERN = /^[a-z0-9._%+-]+@msu\.ac\.th$/;
-
 const DOMAIN_ERRORS: Record<string, { status: number; error: string }> = {
   invalid_email: { status: 400, error: "invalid_email" },
   weak_password: { status: 400, error: "weak_password" },
@@ -26,7 +24,7 @@ export async function POST(request: Request) {
   const fullname = typeof body?.fullname === "string" ? body.fullname.trim() : "";
   const studentNo = typeof body?.studentNo === "string" ? body.studentNo.trim() : "";
 
-  if (!MSU_EMAIL_PATTERN.test(email)) {
+  if (email !== studentNo + "@msu.ac.th") {
     return NextResponse.json({ error: "invalid_email" }, { status: 400 });
   }
 

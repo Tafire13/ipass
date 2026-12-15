@@ -23,6 +23,7 @@
 /build
 
 # misc
+/.ipass-local/
 .DS_Store
 *.pem
 

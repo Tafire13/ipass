@@ -9,5 +9,6 @@ export default async function RootPage() {
   await connection();
   const session = await getServerSession(authOptions);
 
-  redirect(session?.user?.email ? "/home" : "/login");
+  if (!session?.user?.email) redirect("/login");
+  redirect(session.user.role === "INSTRUCTOR" ? "/dashboard" : "/home");
 }

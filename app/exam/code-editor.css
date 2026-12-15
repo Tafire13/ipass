@@ -1,0 +1,96 @@
+.ipass-code-window {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr) minmax(30px, auto);
+  overflow: hidden;
+  border: 1px solid #343b35;
+  border-radius: 10px;
+  color: #dfe8df;
+  background: #1e2420;
+  box-shadow: 0 8px 20px rgba(25, 31, 26, .08);
+}
+
+.ipass-code-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  border-bottom: 1px solid #303832;
+  background: #252c27;
+}
+
+.ipass-code-file {
+  color: #e1eae2;
+  font: 14px/1 ui-monospace, Consolas, monospace;
+}
+
+.ipass-code-format {
+  padding: 4px 12px;
+  border: 1px solid #758f81;
+  border-radius: 6px;
+  color: #dceadd;
+  background: #334139;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.ipass-code-format:hover {
+  background: #42574a;
+}
+
+.ipass-code-format:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+.ipass-code-body {
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+
+.ipass-code-body .cm-editor {
+  position: absolute;
+  inset: 0;
+  background: #1e2420;
+}
+
+.ipass-code-body .cm-scroller {
+  overflow: auto;
+  font: 16px/1.65 Consolas, ui-monospace, monospace;
+}
+
+.ipass-code-body .cm-content {
+  padding: 14px 0;
+}
+
+.ipass-code-body .cm-gutters {
+  background: #1e2420;
+  color: #abbdb1;
+  border-right: 1px solid #334038;
+}
+
+.ipass-code-body .cm-activeLine, .ipass-code-body .cm-activeLineGutter {
+  background: #2c3931;
+}
+
+.ipass-code-body .cm-editor.cm-focused {
+  outline: 1px solid #70937e;
+  outline-offset: -1px;
+}
+
+.ipass-code-statusbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 16px;
+  border-top: 1px solid #303832;
+  color: #bdcbbf;
+  background: #252c27;
+  font: 13px/1.4 ui-monospace, Consolas, monospace;
+}
+
+.ipass-code-statusbar span:last-child { white-space: nowrap; }

@@ -1,0 +1,193 @@
+.ipass-exam-workspace {
+  --ink: #172e2b;
+  --muted: #485c58;
+  --line: #d6dfda;
+  --accent: #08604e;
+  --mono: Consolas, "SFMono-Regular", monospace;
+  min-height: 100dvh;
+  padding: 0 clamp(14px, 1.5vw, 32px) 20px;
+  color: var(--ink);
+  background: #f2f4f0;
+  font: 15px/1.6 "Noto Sans Thai", Tahoma, Arial, sans-serif;
+}
+.ipass-exam-workspace :is(h1,h2,h3,p) { margin: 0; }
+.ipass-exam-workspace :is(button,select) { cursor: pointer; font-family: inherit; }
+.ipass-exam-workspace :is(button,select):disabled { opacity: .65; cursor: wait; }
+.ipass-exam-workspace :is(button,select):focus-visible { outline: 3px solid #cf7a17; outline-offset: 2px; }
+.ipass-exam-workspace-header, .ipass-exam-workspace-grid { max-width: 1840px; margin: auto; }
+.ipass-exam-workspace-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: 76px;
+  gap: 12px;
+}
+.ipass-exam-brand, .ipass-exam-session-meta, .ipass-session-chip, .ipass-exam-header-actions,
+.ipass-problem-kicker-row, .ipass-coding-toolbar, .ipass-coding-heading, .ipass-setting-select,
+.ipass-editor-actions, .ipass-editor-actions-left, .ipass-test-results-heading, .ipass-test-tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ipass-exam-brand-mark, .ipass-exam-user-avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #173e35;
+  color: #ffcf81;
+  font: bold 16px var(--mono);
+}
+.ipass-exam-brand strong, .ipass-exam-brand small { display: block; line-height: 1.35; }
+.ipass-exam-brand strong { font: 800 18px/1.2 Arial, sans-serif; letter-spacing: .09em; }
+.ipass-exam-brand small, .ipass-exam-mode-label { color: var(--muted); font-size: 13px; }
+.ipass-exam-header-actions { justify-self: end; }
+.ipass-exam-user-avatar { border-radius: 50%; color: #175544; background: #d4e8de; font-family: inherit; }
+.ipass-session-chip { gap: 8px; font-weight: 600; font-size: 14px; }
+.ipass-session-chip + .ipass-session-chip { margin-left: 6px; }
+.ipass-session-chip:nth-child(2) { padding-left: 16px; border-left: 1px solid #bccbc4; }
+.ipass-session-dot { width: 8px; height: 8px; border-radius: 50%; background: #d28121; }
+.ipass-session-timer { border: 1px solid #eccb98; background: #fff4df; color: #804309; border-radius: 9px; font: bold 16px var(--mono); padding: 8px 13px; }
+.ipass-session-timer svg { width: 18px; height: 18px; }
+
+.ipass-exam-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(350px, 34fr) minmax(0, 66fr);
+  gap: 18px;
+  align-items: start;
+}
+.ipass-problem-panel, .ipass-coding-studio, .ipass-test-results {
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 2px 5px #243e3208;
+}
+.ipass-problem-scroll { padding: clamp(20px, 1.6vw, 32px); }
+.ipass-problem-kicker-row, .ipass-coding-toolbar, .ipass-editor-actions, .ipass-test-results-heading { justify-content: space-between; }
+.ipass-problem-kicker, .ipass-problem-points, .ipass-test-results-badge { font-size: 14px; font-weight: 600; border-radius: 7px; padding: 4px 10px; }
+.ipass-problem-kicker { background: #e4f3ec; color: var(--accent); }
+.ipass-problem-points { color: #824708; background: #fff1d7; }
+.ipass-problem-panel h1 { margin: 20px 0 10px; font-size: clamp(23px, 1.55vw, 29px); font-weight: 700; line-height: 1.4; }
+.ipass-problem-intro { color: #354b46; font-size: 16px; line-height: 1.8; }
+.ipass-problem-note { margin-top: 22px; padding: 15px 18px; border-left: 4px solid #df932f; background: #fff8ec; border-radius: 0 10px 10px 0; }
+.ipass-problem-note strong { color: #804309; }
+.ipass-problem-note p { margin-top: 4px; }
+.ipass-problem-section { margin-top: 26px; }
+.ipass-problem-section h2, .ipass-coding-heading, .ipass-test-results-heading h2 { font-size: 17px; font-weight: 700; }
+.ipass-problem-examples { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.ipass-problem-examples table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
+.ipass-problem-examples th, .ipass-problem-examples td { padding: 11px 14px; }
+.ipass-problem-examples thead { color: var(--muted); background: #f3f6f4; font-size: 14px; }
+.ipass-problem-examples tbody tr { border-top: 1px solid #e2e9e5; }
+.ipass-problem-examples tbody th { font-weight: 500; font-size: 14px; }
+.ipass-problem-examples code { font: 600 16px var(--mono); white-space: pre; }
+.ipass-constraints-section { padding-top: 20px; border-top: 1px solid var(--line); }
+.ipass-constraints-section ul { margin: 10px 0 0; padding-left: 22px; list-style: disc; color: #354b46; }
+.ipass-constraints-section li { padding: 3px 0; }
+.ipass-constraints-section li::marker { color: var(--accent); }
+
+.ipass-coding-panel { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.ipass-coding-panel > * { flex: none; }
+.ipass-coding-studio { overflow: hidden; }
+.ipass-coding-toolbar, .ipass-editor-actions { padding: 12px 18px; }
+.ipass-coding-heading-icon { color: var(--accent); font: bold 17px var(--mono); }
+.ipass-setting-select { font-size: 14px; color: var(--muted); }
+.ipass-setting-select select { padding: 6px 12px; border: 1px solid #acbdb5; border-radius: 8px; background: white; font-size: 15px; font-weight: 600; color: var(--ink); }
+.ipass-coding-studio :is(.ipass-code-window,.ipass-editor-window) {
+  height: clamp(320px, 41dvh, 600px);
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  color: #e1eee8;
+  background: #1e2420;
+}
+.ipass-editor-actions { gap: 8px; flex-wrap: wrap; }
+.ipass-editor-actions button {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ipass-run-button { border: 1px solid #82ab9d; color: #075342; background: #eff9f4; }
+.ipass-run-button:hover { background: #d9f0e5; }
+.ipass-submit-button-exam { background: #f6ad48; color: #362207; }
+.ipass-submit-button-exam:hover { background: #ed9b2b; }
+.ipass-percent { font: 700 20px var(--mono); color: var(--accent); padding: 6px 12px; background: #e4f3ec; border-radius: 8px; }
+.ipass-reset-button { color: var(--muted); }
+.ipass-reset-button:hover { background: #eff3f0; }
+.ipass-exam-action-notice { padding: 12px 16px; border-radius: 10px; background: #fff1d7; color: #71400d; }
+
+.ipass-test-results { padding: 18px 20px; }
+.ipass-test-results-heading p { color: var(--muted); font-size: 14px; }
+.ipass-test-results-badge { background: #eef1ef; color: #435750; }
+.ipass-test-results-badge[data-state="success"] { background: #dff3e9; color: #095640; }
+.ipass-test-results-badge[data-state="error"] { background: #ffe9e5; color: #942a21; }
+.ipass-test-tabs { gap: 20px; border-bottom: 1px solid var(--line); margin-top: 10px; overflow-x: auto; }
+.ipass-test-tab { flex: none; padding: 8px 4px; border-bottom: 3px solid transparent; font-size: 15px; font-weight: 600; color: var(--muted); }
+.ipass-test-tab[aria-selected="true"], .ipass-test-tab:hover { color: var(--accent); border-color: var(--accent); }
+.ipass-test-case-detail { display: grid; grid-template-columns: repeat(3,minmax(0, 1fr)); gap: 14px; margin-top: 15px; }
+.ipass-test-value { display: grid; grid-template-rows: auto 1fr; gap: 6px; font-size: 14px; color: var(--muted); font-weight: 600; }
+.ipass-test-value code, .ipass-test-stderr {
+  min-width: 0;
+  min-height: 46px;
+  max-height: 180px;
+  overflow: auto;
+  padding: 10px 12px;
+  background: #f1f4f2;
+  border: 1px solid #e0e6e2;
+  border-radius: 8px;
+  color: var(--ink);
+  font: 15px/1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ipass-test-value:nth-child(2) code { background: #edf8f5; border-color: #bddbd1; }
+.ipass-exam-workspace :is(.ipass-test-stderr,.ipass-test-run-error,.ipass-exam-review) {
+  margin-top: 16px;
+  border-radius: 10px;
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+}
+.ipass-test-stderr, .ipass-test-run-error { color: #922b23; background: #fff0ed; border: 1px solid #f0bfb6; }
+.ipass-exam-review { background: #edf5f2; color: #193f35; }
+.ipass-exam-review h3 { font-size: 16px; font-weight: 700; }
+.ipass-exam-review p { margin-top: 6px; white-space: pre-wrap; }
+.ipass-exam-review + .ipass-exam-review { background: #f2f4fb; color: #283e61; }
+@media (min-width: 961px) {
+  .ipass-problem-panel { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow: auto; }
+}
+@media (max-width: 960px) {
+  .ipass-exam-workspace-grid { grid-template-columns: minmax(0,1fr); }
+  .ipass-exam-header-actions { display: none; }
+  .ipass-exam-workspace-header { grid-template-columns: 1fr auto; }
+  .ipass-coding-studio :is(.ipass-code-window,.ipass-editor-window) { height: clamp(360px, 55dvh, 540px); }
+}
+@media (max-width: 600px) {
+  .ipass-exam-workspace { padding: 0 10px 16px; }
+  .ipass-exam-workspace-header { min-height: 62px; gap: 6px; }
+  .ipass-exam-brand small, .ipass-session-chip:first-child, .ipass-coding-heading-icon, .ipass-setting-select span { display: none; }
+  .ipass-session-chip:nth-child(2) { border: none; padding: 0; }
+  .ipass-exam-brand, .ipass-exam-session-meta { gap: 6px; }
+  .ipass-exam-brand-mark { width: 32px; height: 32px; font-size: 13px; }
+  .ipass-exam-brand strong { font-size: 15px; }
+  .ipass-session-timer { padding: 7px; font-size: 14px; gap: 4px; }
+  .ipass-problem-scroll, .ipass-test-results { padding: 16px; }
+  .ipass-problem-examples th, .ipass-problem-examples td { padding: 10px 6px; }
+  .ipass-coding-toolbar, .ipass-editor-actions { padding: 10px 12px; }
+  .ipass-coding-heading { font-size: 16px; }
+  .ipass-setting-select select { font-size: 16px; padding: 6px; }
+  .ipass-editor-actions-left { width: 100%; gap: 6px; flex-wrap: wrap; }
+  .ipass-editor-actions button { font-size: 14px; padding: 8px; flex: auto; }
+  .ipass-editor-actions .ipass-reset-button { min-height: 36px; padding: 4px; }
+  .ipass-test-tabs { gap: 12px; }
+  .ipass-test-tab { font-size: 14px; }
+  .ipass-test-case-detail { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .ipass-test-results-heading { flex-wrap: wrap; }
+}
