@@ -1,10 +1,9 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { requireUser } from "../home/require-user";
-import { getCourseBySectionId, type Course } from "../home/course-data";
-import SignOutButton from "../home/sign-out-button";
-import { demoPassCount, fullPoints, passThreshold } from "../exam/demo-awards";
-import Overview from "./overview";
+import ClassroomFrame from "../home/classroom-frame";
+import { BoardError, instructorBoard } from "./store";
+import Workspace from "./workspace";
 import "./dashboard.css";
 
 export const instant = false;
@@ -13,35 +12,25 @@ export const metadata = { title: "แดชบอร์ดอาจารย์ 
 export default async function DashboardPage() {
   const user = await requireUser();
   if (user.role !== "INSTRUCTOR") redirect("/home");
-
-  const courses = ["cpe201-sec1", "cpe101-lab2", "cpe301-sec1"]
-    .map(getCourseBySectionId)
-    .filter((course): course is Course => course !== undefined);
-  const passed = process.env.NODE_ENV === "development" ? await demoPassCount() : null;
-
-  return (
-    <main className="teacher-board">
-      <header>
-        <b><span aria-hidden="true">&lt;/&gt;</span> IPASS</b>
-        <nav aria-label="บัญชีอาจารย์">
-          <div><strong>{user.name}</strong><small>{user.email}</small></div>
-          <SignOutButton />
-        </nav>
-      </header>
-      <section className="teacher-hero">
-        <div>
-          <small>โหมดตัวอย่าง · ภาคเรียน 1/2569</small>
-          <h1>แดชบอร์ดอาจารย์</h1>
-          <p>โจทย์ทดลอง · ผลรวมของสองจำนวน</p>
+  let board;
+  try {
+    board = await instructorBoard();
+  } catch (err) {
+    return (
+      <ClassroomFrame user={user}>
+        <div className="exam-empty">
+          <h1>เปิดพื้นที่อาจารย์ไม่ได้</h1>
+          <p>
+            {err instanceof BoardError ? err.message : "เชื่อมต่อฐานข้อมูลไม่สำเร็จ"}
+          </p>
+          <Link href="/dashboard">ลองอีกครั้ง</Link>
         </div>
-        {passed !== null && <Link href="/exam">เปิดหน้าโจทย์ ↗</Link>}
-      </section>
-      <dl className="teacher-stats">
-        <div><dt>คะแนนเต็ม</dt><dd>{fullPoints}</dd></div>
-        <div><dt>เกณฑ์ผ่าน</dt><dd>{passThreshold()}%</dd></div>
-        <div><dt>บัญชีที่ผ่านในรอบทดลอง</dt><dd>{passed ?? "—"}</dd></div>
-      </dl>
-      <Overview courses={courses} />
-    </main>
+      </ClassroomFrame>
+    );
+  }
+  return (
+    <ClassroomFrame user={user}>
+      <Workspace teacher={user.name} key={user.email} initial={board} />
+    </ClassroomFrame>
   );
 }

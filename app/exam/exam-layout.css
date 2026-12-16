@@ -191,3 +191,7 @@
   .ipass-test-case-detail { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .ipass-test-results-heading { flex-wrap: wrap; }
 }
+
+.ipass-exam-session-meta select.ipass-session-chip {background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer;color:var(--ink)}
+.ipass-exam-session-meta .ipass-session-chip:first-child{overflow-wrap:anywhere;max-width:30vw}
+.ipass-problem-examples code{white-space:pre-wrap}

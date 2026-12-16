@@ -10,7 +10,7 @@ const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET ?? "";
 const ALLOWED_GOOGLE_DOMAIN = "msu.ac.th";
 const demoEmail = "ipass.teacher@msu.ac.th";
 const demoId = "local-demo-instructor";
-const demoHash = process.env.NODE_ENV === "development" ? process.env.IPASS_DEMO_INSTRUCTOR_HASH : undefined;
+const demoHash = process.env.NODE_ENV === "development" && !process.env.SUPABASE_URL && !process.env.SUPABASE_PUBLISHABLE_KEY ? process.env.IPASS_DEMO_INSTRUCTOR_HASH : undefined;
 
 type GoogleProfileClaims = {
   sub?: string;

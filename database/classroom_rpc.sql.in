@@ -1,0 +1,274 @@
+-- IPASS classroom API for the Git 15-table schema. Generate with npm run sql:classroom.
+begin;
+set local lock_timeout = '5s';
+do $check$
+begin
+  if to_regclass('public.user_courses') is null or not exists (select from information_schema.columns where table_schema='public' and table_name='exams' and column_name='course_id' and data_type='bigint' and is_nullable='NO') or not exists (
+    select from information_schema.columns where table_schema='public' and table_name='exams' and column_name='is_approved'
+  ) then raise exception 'Apply the Git 0004 alignment migration first'; end if;
+  perform c.course_id,m.user_course_id,e.course_id,p.reference_solution
+    from public.courses c, public.user_courses m, public.exams e, public.problems p limit 0;
+end $check$;
+
+-- Internal helpers run with the caller's rights. Only the guarded gateway may call them.
+create or replace function public.ipass_board_v1(v_uid bigint) returns jsonb
+language sql stable set search_path='' as $board$
+ select jsonb_build_object(
+  'courses', coalesce((select jsonb_agg(to_jsonb(t)) from (
+select course_id,course_code,course_name,semester from public.courses where instructor_id=v_uid order by course_id desc
+  ) t),'[]'::jsonb),
+  'members', coalesce((select jsonb_agg(to_jsonb(t)) from (
+select m.course_id,lower(u.email) email,u.fullname,u.student_no
+    from public.user_courses m join public.courses c using(course_id) join public.users u using(user_id)
+    where c.instructor_id=v_uid order by u.fullname,u.user_id,m.course_id
+  ) t),'[]'::jsonb),
+  'languages', coalesce((select jsonb_agg(to_jsonb(t)) from (
+select language_id, language_code, display_name, version from public.languages where is_active order by language_id
+  ) t),'[]'::jsonb),
+  'problems', coalesce((select jsonb_agg(to_jsonb(t)) from (
+select p.problem_id, p.problem_code, p.title, coalesce(p.category,'') category, p.statement,
+      coalesce(p.input_description,'') input_description, coalesce(p.output_description,'') output_description,
+      p.max_score, p.time_limit_sec, p.memory_limit_mb, p.semantic_threshold, p.reference_language_id,
+      p.reference_solution, p.library_constraint_mode,
+      array(select language_id from public.problem_languages where problem_id=p.problem_id order by language_id) languages,
+      array(select json_build_object('library_name',library_name,'rule_type',rule_type)
+        from public.problem_libraries where problem_id=p.problem_id order by problem_lib_id) libraries,
+      array(select json_build_object('input_data',input_data,'expected_output',expected_output,
+        'is_public',is_public,'score_weight',score_weight) from public.test_cases
+        where problem_id=p.problem_id order by order_no,test_case_id) cases
+    from public.problems p where instructor_id=v_uid order by p.problem_id desc
+  ) t),'[]'::jsonb),
+  'exams', coalesce((select jsonb_agg(to_jsonb(t)) from (
+select e.exam_id, e.course_id, e.title, coalesce(e.description,'') description, coalesce(e.room_code,'') room_code,
+      to_char(e.opens_at,'YYYY-MM-DD"T"HH24:MI') opens_at, to_char(e.closes_at,'YYYY-MM-DD"T"HH24:MI') closes_at,
+      e.status,e.is_approved,e.is_public,e.allow_review,e.leaderboard_enabled,
+      array(select student_email from public.exam_whitelists where exam_id=e.exam_id order by student_email) emails,
+      array(select json_build_object('problem_id',problem_id,'assigned_score',assigned_score)
+        from public.exam_problems where exam_id=e.exam_id order by order_no,exam_problem_id) items
+    from public.exams e where instructor_id=v_uid order by e.opens_at desc,e.exam_id desc
+  ) t),'[]'::jsonb),
+  'attempts', coalesce((select jsonb_agg(to_jsonb(t)) from (
+select s.submission_id, ep.exam_id, ep.problem_id, u.fullname,u.student_no,u.email,
+      l.display_name,s.attempt_no,s.submitted_at::text,s.status,s.source_code,s.passed_cases,s.total_cases,
+      s.runtime_ms,s.memory_kb,s.error_message,v.final_score,v.logic_similarity,v.semantic_similarity,
+      v.ai_feedback,v.code_quality_score,v.library_compliant,
+      array(select json_build_object('order_no',t.order_no,'is_passed',r.is_passed,'actual_output',r.actual_output,'runtime_ms',r.runtime_ms)
+        from public.submission_test_results r join public.test_cases t using(test_case_id)
+        where r.submission_id=s.submission_id and t.problem_id=ep.problem_id order by t.order_no,r.sub_test_result_id) results
+    from public.submissions s join public.exam_problems ep using(exam_problem_id)
+    join public.exams e using(exam_id) join public.users u on u.user_id=s.student_id
+    join public.languages l using(language_id) left join public.evaluation_results v using(submission_id)
+    where e.instructor_id=v_uid order by s.submitted_at desc,s.submission_id desc
+  ) t),'[]'::jsonb)
+ )
+$board$;
+revoke all on function public.ipass_board_v1(bigint) from public,anon,authenticated;
+
+create or replace function public.ipass_save_v1(v_uid bigint, ch jsonb) returns void
+language plpgsql set search_path='' as $save$
+declare
+ k text:=ch->>'kind'; d jsonb:=ch->'data'; rid bigint:=(ch->>'id')::bigint;
+ cid bigint:=coalesce(ch->>'course_id',d->>'course_id')::bigint;
+ p public.problems; e public.exams; old_exam public.exams;
+begin
+ if k in ('member','exam') and not exists(select from public.courses where course_id=cid and instructor_id=v_uid)
+ then raise exception 'invalid_course'; end if;
+ if k='course' then
+   if exists(select from public.courses where instructor_id=v_uid and upper(course_code)=upper(d->>'course_code') and semester=d->>'semester')
+   then raise exception 'duplicate_course'; end if;
+   insert into public.courses(instructor_id,course_code,course_name,semester)
+   values(v_uid,d->>'course_code',d->>'course_name',d->>'semester');
+ elsif k='member' then
+   if (ch->>'remove')::boolean then
+     delete from public.user_courses m using public.users u where m.course_id=cid and u.user_id=m.user_id and lower(u.email)=ch->>'email';
+   else
+     insert into public.user_courses(user_id,course_id)
+     select user_id,cid from public.users join public.roles using(role_id)
+     where lower(email)=ch->>'email' and role_name='STUDENT' and status='ACTIVE';
+   end if;
+   if not found then raise exception 'missing_student'; end if;
+ elsif k='delete' then
+   delete from public.problems where instructor_id=v_uid and problem_id=rid;
+   if not found then raise exception 'invalid_problem'; end if;
+ elsif k='problem' then
+   p:=jsonb_populate_record(null::public.problems,d);
+   if rid is null then
+     insert into public.problems(instructor_id,problem_code,title,category,statement,input_description,output_description,
+       max_score,time_limit_sec,memory_limit_mb,semantic_threshold,reference_language_id,reference_solution,library_constraint_mode)
+     values(v_uid,p.problem_code,p.title,p.category,p.statement,p.input_description,p.output_description,
+       p.max_score,p.time_limit_sec,p.memory_limit_mb,p.semantic_threshold,p.reference_language_id,p.reference_solution,p.library_constraint_mode)
+     returning problem_id into rid;
+   else
+     if exists(select from public.exam_problems ep join public.exams ex using(exam_id) where ep.problem_id=rid and
+       (ex.status<>'DRAFT' or exists(select from public.submissions s where s.exam_problem_id=ep.exam_problem_id)))
+     then raise exception 'locked_problem'; end if;
+     update public.problems set problem_code=p.problem_code,title=p.title,category=p.category,statement=p.statement,
+       input_description=p.input_description,output_description=p.output_description,max_score=p.max_score,
+       time_limit_sec=p.time_limit_sec,memory_limit_mb=p.memory_limit_mb,semantic_threshold=p.semantic_threshold,
+       reference_language_id=p.reference_language_id,reference_solution=p.reference_solution,
+       library_constraint_mode=p.library_constraint_mode,updated_at=now()
+     where instructor_id=v_uid and problem_id=rid;
+     if not found then raise exception 'invalid_problem'; end if;
+     delete from public.problem_languages where problem_id=rid;
+     delete from public.problem_libraries where problem_id=rid;
+     delete from public.test_cases where problem_id=rid;
+   end if;
+   insert into public.problem_languages(problem_id,language_id)
+     select rid,value::integer from jsonb_array_elements_text(d->'languages');
+   insert into public.problem_libraries(problem_id,library_name,rule_type)
+     select rid,library_name,rule_type from jsonb_to_recordset(d->'libraries') x(library_name text,rule_type text);
+   insert into public.test_cases(problem_id,input_data,expected_output,is_public,score_weight,order_no)
+     select rid,value->>'input_data',value->>'expected_output',(value->>'is_public')::boolean,(value->>'score_weight')::numeric,ordinality
+     from jsonb_array_elements(d->'cases') with ordinality;
+ elsif k='exam' then
+   e:=jsonb_populate_record(null::public.exams,d);
+   if exists(select from jsonb_array_elements(d->'items') x where not exists(
+     select from public.problems where problem_id=(x->>'problem_id')::bigint and instructor_id=v_uid))
+   then raise exception 'invalid_problem'; end if;
+   if rid is null then
+     insert into public.exams(instructor_id,course_id,title,description,is_public,is_approved,room_code,
+        opens_at,closes_at,allow_review,leaderboard_enabled,status)
+     values(v_uid,cid,e.title,e.description,e.is_public,e.is_approved,e.room_code,e.opens_at,e.closes_at,
+        e.allow_review,e.leaderboard_enabled,e.status) returning exam_id into rid;
+   else
+     select * into old_exam from public.exams where exam_id=rid and instructor_id=v_uid and course_id=cid;
+     if not found then raise exception 'invalid_exam'; end if;
+     update public.exams set title=e.title,description=e.description,is_public=e.is_public,is_approved=e.is_approved,
+       room_code=e.room_code,opens_at=e.opens_at,closes_at=e.closes_at,allow_review=e.allow_review,
+       leaderboard_enabled=e.leaderboard_enabled,status=e.status,updated_at=now() where exam_id=rid;
+   end if;
+   if (select coalesce(jsonb_agg(jsonb_build_object('problem_id',problem_id,'assigned_score',assigned_score)
+      order by order_no,exam_problem_id),'[]') from public.exam_problems where exam_id=rid) is distinct from d->'items' then
+     if old_exam.status<>'DRAFT' or exists(select from public.submissions join public.exam_problems using(exam_problem_id) where exam_id=rid)
+     then raise exception 'locked_exam'; end if;
+     delete from public.exam_problems where exam_id=rid;
+     insert into public.exam_problems(exam_id,problem_id,assigned_score,order_no)
+       select rid,(value->>'problem_id')::bigint,(value->>'assigned_score')::numeric,ordinality
+       from jsonb_array_elements(d->'items') with ordinality;
+   end if;
+   delete from public.exam_whitelists where exam_id=rid and not ((d->'emails') ? student_email);
+   insert into public.exam_whitelists(exam_id,student_email,student_id)
+   select rid,addr,u.user_id from jsonb_array_elements_text(d->'emails') entry(addr)
+   left join (select user_id,email from public.users join public.roles using(role_id) where role_name='STUDENT') u
+   on lower(u.email)=addr on conflict(exam_id,student_email) do nothing;
+ else raise exception 'invalid_change';
+ end if;
+end $save$;
+revoke all on function public.ipass_save_v1(bigint,jsonb) from public,anon,authenticated;
+
+create or replace function public.ipass_classroom_v1(
+ p_proof text, p_user bigint, p_email text, p_action text, p_data jsonb
+) returns jsonb language plpgsql security definer
+set search_path='' set timezone='Asia/Bangkok' as $rpc$
+declare
+ v_uid bigint; v_email text; v_role text; v_board jsonb; v_rows jsonb;
+ v_course bigint; v_exam bigint; v_owner bigint; v_title text; v_end timestamptz;
+ v_existing boolean := false; v_question jsonb; v_answer jsonb; v_language integer;
+ v_submission bigint := 0; v_problem bigint; v_result jsonb;
+begin
+ if encode(sha256(convert_to(p_proof,'UTF8')),'hex') is distinct from '__SERVER_HASH__'
+ then raise exception 'invalid_server_proof'; end if;
+ select u.user_id, u.email,r.role_name into v_uid,v_email,v_role
+ from public.users u join public.roles r using(role_id)
+ where u.user_id=p_user and lower(u.email)=lower(p_email) and u.status='ACTIVE' for share of u;
+ if not found then raise exception 'invalid_account'; end if;
+ if v_role='INSTRUCTOR' and p_action in ('board','save') then
+   if p_action='save' then
+     perform pg_advisory_xact_lock(v_uid);
+     perform 1 from public.exams where instructor_id=v_uid order by exam_id for update;
+     v_board:=public.ipass_board_v1(v_uid);
+     if md5(v_board::text) is distinct from p_data->>'version' then raise exception 'board_changed'; end if;
+     perform public.ipass_save_v1(v_uid,p_data->'change');
+   end if;
+   v_board:=public.ipass_board_v1(v_uid);
+   return jsonb_build_object('board',v_board,'version',md5(v_board::text));
+ end if;
+ if v_role <> 'STUDENT' then raise exception 'forbidden'; end if;
+ if p_action='courses' then
+   v_course:=(p_data->>'course')::bigint;
+   if v_course is not null then
+     insert into public.user_courses(user_id,course_id)
+     select v_uid,course_id from public.courses where course_id=v_course on conflict(user_id,course_id) do nothing;
+     v_existing:=not found;
+   end if;
+   v_rows:=coalesce((select jsonb_agg(to_jsonb(t)) from (
+select c.course_id,c.course_code,c.course_name,c.semester,u.fullname as teacher,
+       array(select json_build_object('exam_id',e.exam_id,'title',e.title,'description',e.description,
+         'opens_at',to_char(e.opens_at,'YYYY-MM-DD"T"HH24:MI:SS'),
+         'closes_at',to_char(e.closes_at,'YYYY-MM-DD"T"HH24:MI:SS'))
+         from public.exams e where e.course_id=c.course_id and e.instructor_id=c.instructor_id and e.is_approved and e.status='OPEN'
+           and (e.is_public or exists(select 1 from public.exam_whitelists w where w.exam_id=e.exam_id
+             and (w.student_id=v_uid or (w.student_id is null and lower(w.student_email)=lower(v_email)))))
+       ) as exams
+     from public.user_courses m join public.courses c using(course_id)
+     join public.users u on u.user_id=c.instructor_id
+     where m.user_id=v_uid and (v_course::bigint is null or c.course_id=v_course)
+     order by m.enrolled_at desc,c.course_id desc
+  ) t),'[]'::jsonb);
+   return jsonb_build_object('rows',v_rows,'alreadyEnrolled',v_existing);
+ elsif p_action='exam' then
+   v_course:=(p_data->>'course')::bigint;
+   v_exam:=(p_data->>'exam')::bigint;
+   v_answer:=p_data->'answer';
+   if (v_answer->>'review')::boolean then perform pg_advisory_xact_lock(v_uid); end if;
+   select e.title,e.instructor_id,e.closes_at into v_title,v_owner,v_end
+   from public.exams e join public.courses c on c.course_id=e.course_id and c.instructor_id=e.instructor_id
+   join public.user_courses m on m.course_id=c.course_id
+   where e.exam_id=v_exam and c.course_id=v_course and m.user_id=v_uid and e.is_approved and e.status='OPEN'
+     and e.opens_at<=clock_timestamp() and e.closes_at>clock_timestamp()
+     and (e.is_public or exists(select from public.exam_whitelists w where w.exam_id=e.exam_id
+       and (w.student_id=v_uid or (w.student_id is null and lower(w.student_email)=lower(v_email)))))
+   for share of e,m;
+   if not found then return null; end if;
+   v_rows:=coalesce((select jsonb_agg(to_jsonb(t)) from (
+select ep.exam_problem_id id, ep.assigned_score points,p.title,p.statement,
+   coalesce(p.input_description,'') input_description,coalesce(p.output_description,'') output_description,
+   p.time_limit_sec,p.memory_limit_mb,p.library_constraint_mode,p.semantic_threshold,
+   array(select json_build_object('library_name',library_name,'rule_type',rule_type) from public.problem_libraries where problem_id=p.problem_id) libraries,
+   array(select row_to_json(l) from public.problem_languages pl join public.languages l using(language_id) where pl.problem_id=p.problem_id and l.is_active order by l.language_id) languages,
+   array(select row_to_json(t) from public.test_cases t where t.problem_id=p.problem_id order by order_no,test_case_id) cases,
+   (select s.status from public.submissions s where s.student_id=v_uid and s.exam_problem_id=ep.exam_problem_id order by s.submission_id desc limit 1) last
+   from public.exam_problems ep join public.problems p using(problem_id) where ep.exam_id=v_exam and p.instructor_id=v_owner
+   order by ep.order_no,ep.exam_problem_id
+  ) t),'[]'::jsonb);
+   if v_answer is not null then
+     select value into v_question from jsonb_array_elements(v_rows) where value->>'id'=v_answer->>'problem';
+     select (value->>'language_id')::int into v_language from jsonb_array_elements(v_question->'languages')
+       where value->>'language_code'=case v_answer->>'language' when 'java21' then 'java17' when 'c17' then 'c11' else v_answer->>'language' end;
+     if v_language is null or jsonb_array_length(v_question->'cases')=0 then return null; end if;
+     if (v_answer->>'review')::boolean then
+       v_problem:=(v_question->>'id')::bigint;
+       insert into public.submissions(exam_problem_id,student_id,language_id,source_code,attempt_no,total_cases)
+       select v_problem,v_uid,v_language,v_answer->>'sourceCode',coalesce(max(attempt_no),0)+1,jsonb_array_length(v_question->'cases')
+       from public.submissions where exam_problem_id=v_problem and student_id=v_uid returning submission_id into v_submission;
+     end if;
+   end if;
+   return jsonb_build_object('submission',v_submission,'paper',jsonb_build_object('title',v_title,'end',floor(extract(epoch from v_end)*1000),'questions',v_rows));
+ elsif p_action='finish' then
+   v_submission:=(p_data->>'submission')::bigint;
+   v_result:=p_data->'out';
+   update public.submissions s set status=v_result->>'status',passed_cases=(v_result->>'passed_cases')::int,
+      runtime_ms=(v_result->>'runtime_ms')::int,error_message=v_result->>'error_message'
+   from public.exam_problems ep where s.submission_id=v_submission and s.student_id=v_uid
+     and s.status='PENDING' and ep.exam_problem_id=s.exam_problem_id returning ep.problem_id into v_problem;
+   if not found then raise exception 'invalid_submission'; end if;
+   insert into public.submission_test_results(submission_id,test_case_id,actual_output,is_passed,runtime_ms)
+   select v_submission,t.test_case_id,x.actual_output,x.is_passed,x.runtime_ms
+   from jsonb_to_recordset(v_result->'results') x(test_case_id bigint,actual_output text,is_passed boolean,runtime_ms int)
+   join public.test_cases t on t.test_case_id=x.test_case_id and t.problem_id=v_problem;
+   if (select count(*) from public.submission_test_results where submission_id=v_submission)
+       <> (select total_cases from public.submissions where submission_id=v_submission)
+   then raise exception 'invalid_results'; end if;
+   if v_result->>'final_score' is not null then
+     insert into public.evaluation_results(submission_id,final_score,logic_similarity,semantic_similarity,library_compliant)
+     values(v_submission,(v_result->>'final_score')::numeric,(v_result->>'logic_similarity')::numeric,
+       (v_result->>'semantic_similarity')::numeric,(v_result->>'library_compliant')::boolean);
+   end if;
+   return 'true'::jsonb;
+ end if;
+ raise exception 'invalid_action';
+end $rpc$;
+revoke all on function public.ipass_classroom_v1(text,bigint,text,text,jsonb) from public,anon,authenticated;
+grant execute on function public.ipass_classroom_v1(text,bigint,text,text,jsonb) to anon;
+notify pgrst,'reload schema';
+commit;

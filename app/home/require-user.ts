@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { authOptions } from "../../auth";
 
 export type ClassroomUser = {
+  id: string;
   name: string;
   email: string;
   role: string;
@@ -19,6 +20,7 @@ export async function requireUser(): Promise<ClassroomUser> {
   }
 
   return {
+    id: session.user.id,
     name: session?.user?.name?.trim() || "ผู้ใช้ IPASS",
     email,
     role: session?.user?.role ?? "STUDENT",

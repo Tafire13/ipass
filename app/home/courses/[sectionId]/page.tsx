@@ -2,8 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import ClassroomFrame from "../../classroom-frame";
 import CourseExams from "../../course-exams";
-import { getCourseForStudent } from "../../course-data";
-import { getDemoEnrolledSectionIds } from "../../demo-enrollment";
+import {studentCourses} from "../../../../lib/student-courses";
 import { requireUser } from "../../require-user";
 
 export const instant = false;
@@ -15,8 +14,8 @@ export default async function CoursePage({
 }) {
   const user = await requireUser();
   const { sectionId } = await params;
-  const joinedSectionIds = await getDemoEnrolledSectionIds();
-  const course = getCourseForStudent(sectionId, joinedSectionIds);
+  const {courses}=await studentCourses(user);
+  const course=courses.find(item=>item.sectionId===sectionId);
 
   if (!course) {
     notFound();
@@ -31,11 +30,11 @@ export default async function CoursePage({
 
       <header className={`course-detail-hero course-card-${course.accent}`}>
         <div className="course-detail-topline">
-          <span className="course-detail-code">{course.courseCode} · {course.sectionCode}</span>
-          <span className="course-detail-badge">ปีการศึกษา {course.academicYear}/{course.semester}</span>
+          <span className="course-detail-code">{course.courseCode}</span>
+          <span className="course-detail-badge">ภาคเรียน {course.semester}/{course.academicYear}</span>
         </div>
         <h1>{course.title}</h1>
-        <p className="course-detail-description">{course.description}</p>
+        {course.description&&<p className="course-detail-description">{course.description}</p>}
         <div className="course-detail-meta">
           <span>
             <TeacherIcon />
@@ -57,7 +56,7 @@ export default async function CoursePage({
       </div>
 
       {course.exams.length > 0 ? (
-        <CourseExams exams={course.exams} />
+        <CourseExams sectionId={sectionId} exams={course.exams} />
       ) : (
         <div className="exam-empty course-empty">
           <span className="course-empty-icon" aria-hidden="true">

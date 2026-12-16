@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "sql:classroom": "node database/prepare-classroom.cjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -20,10 +21,12 @@
     "@wasm-fmt/clang-format": "^23.1.6",
     "@wasm-fmt/ruff_fmt": "^0.15.20",
     "codemirror": "^6.0.2",
+    "fflate": "^0.8.4",
     "next": "^16.4.6",
     "next-auth": "^4.24.15",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",

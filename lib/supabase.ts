@@ -1,3 +1,4 @@
+import "server-only";
 /**
  * Minimal Supabase data-access layer used by the server only.
  *
@@ -30,7 +31,10 @@ export class SupabaseRpcError extends Error {
   }
 }
 
-async function callSupabaseRpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+export async function callSupabaseRpc<T>(
+  fn: string,
+  args: Record<string, unknown>,
+): Promise<T> {
   if (!SUPABASE_URL || !SUPABASE_KEY) {
     throw new SupabaseRpcError("supabase_not_configured", 500);
   }
@@ -40,15 +44,23 @@ async function callSupabaseRpc<T>(fn: string, args: Record<string, unknown>): Pr
     headers: {
       "Content-Type": "application/json",
       apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${SUPABASE_KEY}`,
+      ...(SUPABASE_KEY.startsWith("eyJ")
+        ? { Authorization: `Bearer ${SUPABASE_KEY}` }
+        : {}),
     },
     body: JSON.stringify(args),
     cache: "no-store",
+    redirect: "error",
   });
 
   if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-    throw new SupabaseRpcError(payload?.message ?? `rpc_${response.status}`, response.status);
+    const payload = (await response.json().catch(() => null)) as {
+      message?: string;
+    } | null;
+    throw new SupabaseRpcError(
+      payload?.message ?? `rpc_${response.status}`,
+      response.status,
+    );
   }
 
   return (await response.json()) as T;

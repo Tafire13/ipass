@@ -87,6 +87,7 @@ export default function CourseList({ initialCourses }: { initialCourses: Course[
       }
 
       if (data.alreadyEnrolled) {
+        router.refresh();
         setJoinError(`คุณอยู่ในวิชา ${data.course.courseCode} แล้ว`);
         return;
       }
@@ -137,7 +138,7 @@ export default function CourseList({ initialCourses }: { initialCourses: Course[
             >
               <div className="course-card-top">
                 <span className="course-code">{course.courseCode}</span>
-                <span className="course-section">{course.sectionCode}</span>
+                <span className="course-section">{course.semester}/{course.academicYear}</span>
                 <h2>{course.title}</h2>
               </div>
               <div className="course-card-body">
@@ -205,10 +206,10 @@ export default function CourseList({ initialCourses }: { initialCourses: Course[
             className="join-input"
             value={joinCode}
             onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
-            placeholder="เช่น P301S1"
+            placeholder="รหัสจากอาจารย์"
             autoComplete="off"
             spellCheck={false}
-            maxLength={12}
+            maxLength={24}
             aria-invalid={joinError ? true : undefined}
             aria-describedby={joinError ? "join-code-hint join-code-error" : "join-code-hint"}
           />
@@ -225,11 +226,7 @@ export default function CourseList({ initialCourses }: { initialCourses: Course[
           </div>
         </form>
 
-        {process.env.NODE_ENV !== "production" && (
-          <p className="join-demo">
-            รหัสทดลองสำหรับ development: <code>P301S1</code>
-          </p>
-        )}
+
       </dialog>
     </>
   );
