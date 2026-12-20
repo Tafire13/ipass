@@ -1,26 +1,39 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { languageName } from "../../lib/language-name";
 import { MAX_MEMORY_MB } from "../../lib/runner-limits";
 import {
+  fixedProblem,
+  locked,
   policies,
   statuses,
-  locked,
-  fixedProblem,
   type Board,
   type Change,
   type Exam,
-  type TeachingCourse,
   type Problem,
+  type TeachingCourse,
 } from "./model";
 
-type Props = {
+type EditorProps = {
   board: Board;
   id?: number;
   tab: string;
   save: (change: Change) => void;
   cancel: () => void;
 };
-function Field({
+
+type FormFieldProps = {
+  label: string;
+  value: string | number;
+  onChange: (value: string) => void;
+  type?: string;
+  required?: boolean;
+  max?: number;
+  step?: string;
+  min?: number;
+  hint?: string;
+};
+
+function FormField({
   label,
   value,
   onChange,
@@ -30,37 +43,33 @@ function Field({
   step,
   min,
   hint,
-}: {
-  label: string;
-  value: string | number;
-  onChange: (s: string) => void;
-  type?: string;
-  required?: boolean;
-  max?: number;
-  step?: string;
-  min?: number;
-  hint?: string;
-}) {
-  const shared = {
-    value,
-    required,
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-      onChange(e.target.value),
-  };
+}: FormFieldProps) {
+  function handleChange(
+    event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+  ) {
+    onChange(event.target.value);
+  }
+
+  const isTextarea = type === "area" || type === "code";
+
   return (
     <label>
       {label}
       {required ? " *" : ""}
-      {type === "area" || type === "code" ? (
+      {isTextarea ? (
         <textarea
-          {...shared}
+          value={value}
+          required={required}
+          onChange={handleChange}
           rows={type === "code" ? 6 : 3}
           spellCheck={false}
           className={type}
         />
       ) : (
         <input
-          {...shared}
+          value={value}
+          required={required}
+          onChange={handleChange}
           type={type}
           maxLength={type === "text" ? max : undefined}
           min={min}
@@ -72,87 +81,95 @@ function Field({
     </label>
   );
 }
-function Tick({
-  value,
-  set,
-  children,
-}: {
-  value: boolean;
-  set: (v: boolean) => void;
+
+type CheckboxFieldProps = {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
   children: ReactNode;
-}) {
+};
+
+function CheckboxField({ checked, onChange, children }: CheckboxFieldProps) {
   return (
     <label className="tick">
       <input
         type="checkbox"
-        checked={value}
-        onChange={(e) => set(e.target.checked)}
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
       />
       {children}
     </label>
   );
 }
-function Finish({
-  cancel,
-  disabled,
-}: {
+
+type FormFooterProps = {
   cancel: () => void;
-  disabled?: boolean;
-}) {
+  readOnly?: boolean;
+};
+
+function FormFooter({ cancel, readOnly }: FormFooterProps) {
   return (
     <footer>
       <button type="button" onClick={cancel}>
         กลับ
       </button>
-      {!disabled && <button className="primary">บันทึก</button>}
+      {!readOnly && <button className="primary">บันทึก</button>}
     </footer>
   );
 }
-function move<T>(list: T[], from: number, to: number) {
-  const next = [...list];
-  next.splice(to, 0, ...next.splice(from, 1));
-  return next;
+
+/** ย้ายตำแหน่งรายการใน array โดยไม่แก้ array เดิม */
+function moveItem<T>(items: T[], fromIndex: number, toIndex: number): T[] {
+  const nextItems = [...items];
+  const [movedItem] = nextItems.splice(fromIndex, 1);
+  nextItems.splice(toIndex, 0, movedItem);
+  return nextItems;
 }
-function Order({
-  i,
-  length,
-  shift,
-  remove,
-}: {
-  i: number;
-  length: number;
-  shift: (to: number) => void;
-  remove: () => void;
-}) {
+
+type OrderControlsProps = {
+  index: number;
+  total: number;
+  onMove: (targetIndex: number) => void;
+  onRemove: () => void;
+};
+
+function OrderControls({
+  index,
+  total,
+  onMove,
+  onRemove,
+}: OrderControlsProps) {
   return (
     <div className="tools">
       <button
         type="button"
         aria-label="เลื่อนขึ้น"
-        disabled={!i}
-        onClick={() => shift(i - 1)}
+        disabled={index === 0}
+        onClick={() => onMove(index - 1)}
       >
         ↑
       </button>
       <button
         type="button"
         aria-label="เลื่อนลง"
-        disabled={i === length - 1}
-        onClick={() => shift(i + 1)}
+        disabled={index === total - 1}
+        onClick={() => onMove(index + 1)}
       >
         ↓
       </button>
-      <button type="button" className="danger" onClick={remove}>
+      <button type="button" className="danger" onClick={onRemove}>
         นำออก
       </button>
     </div>
   );
 }
 
-export function ProblemEditor({ board, id, tab, save, cancel }: Props) {
-  const initial = board.problems.find((p) => p.problem_id === id);
-  const [p, update] = useState<Problem>(
-    initial ?? {
+export function ProblemEditor({ board, id, tab, save, cancel }: EditorProps) {
+  const existingProblem = board.problems.find(
+    (item) => item.problem_id === id,
+  );
+
+  const [problem, setProblem] = useState<Problem>(
+    existingProblem ?? {
       title: "",
       category: "",
       statement: "",
@@ -160,7 +177,7 @@ export function ProblemEditor({ board, id, tab, save, cancel }: Props) {
       output_description: "",
       reference_solution: "",
       reference_language_id: board.languages[0]?.language_id ?? 0,
-      languages: board.languages.map((l) => l.language_id),
+      languages: board.languages.map((language) => language.language_id),
       library_constraint_mode: "UNRESTRICTED",
       libraries: [],
       cases: [],
@@ -170,205 +187,257 @@ export function ProblemEditor({ board, id, tab, save, cancel }: Props) {
       semantic_threshold: 95,
     },
   );
-  const readonly = !!id && fixedProblem(board, id);
-  const patch = (fields: Partial<Problem>) => update({ ...p, ...fields });
-  const [section, setSection] = useState(tab);
-  const nums = {
-    max_score: "คะแนนเต็ม",
-    time_limit_sec: "เวลารัน (วินาที)",
-    memory_limit_mb: "RAM สูงสุดต่อการรัน (MB)",
-    semantic_threshold: "เกณฑ์ความเหมือน (%)",
-  };
+  const [activeTab, setActiveTab] = useState(tab);
+
+  const isReadOnly = Boolean(id) && fixedProblem(board, id!);
+
+  function updateProblem(fields: Partial<Problem>) {
+    setProblem({ ...problem, ...fields });
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!isReadOnly) {
+      save({ kind: "problem", id, data: problem });
+    }
+  }
+
+  function toggleAllowedLanguage(languageId: number, checked: boolean) {
+    const nextLanguages = checked
+      ? [...problem.languages, languageId]
+      : problem.languages.filter((existingId) => existingId !== languageId);
+    updateProblem({ languages: nextLanguages });
+  }
+
+  function updateLibraryRule(
+    targetIndex: number,
+    fields: Partial<Problem["libraries"][number]>,
+  ) {
+    const nextLibraries = problem.libraries.map((rule, index) =>
+      index === targetIndex ? { ...rule, ...fields } : rule,
+    );
+    updateProblem({ libraries: nextLibraries });
+  }
+
+  function updateTestCase(
+    targetIndex: number,
+    fields: Partial<Problem["cases"][number]>,
+  ) {
+    const nextCases = problem.cases.map((testCase, index) =>
+      index === targetIndex ? { ...testCase, ...fields } : testCase,
+    );
+    updateProblem({ cases: nextCases });
+  }
+
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!readonly) save({ kind: "problem", id, data: p });
-      }}
-    >
+    <form onSubmit={handleSubmit}>
       <div className="tools tabs">
         <button
           type="button"
-          aria-pressed={section !== "cases"}
-          onClick={() => setSection("details")}
+          aria-pressed={activeTab !== "cases"}
+          onClick={() => setActiveTab("details")}
         >
           รายละเอียดโจทย์
         </button>
         <button
           type="button"
-          aria-pressed={section === "cases"}
-          onClick={() => setSection("cases")}
+          aria-pressed={activeTab === "cases"}
+          onClick={() => setActiveTab("cases")}
         >
-          ชุดทดสอบ ({p.cases.length})
+          ชุดทดสอบ ({problem.cases.length})
         </button>
       </div>
-      {readonly && (
-        <p className="notice">โจทย์นี้อยู่ในรอบสอบที่ล็อกแล้ว เปิดดูได้อย่างเดียว</p>
+
+      {isReadOnly && (
+        <p className="notice">
+          โจทย์นี้อยู่ในรอบสอบที่ล็อกแล้ว เปิดดูได้อย่างเดียว
+        </p>
       )}
+
       <fieldset
-        disabled={readonly}
-        onInvalidCapture={() => setSection("details")}
+        disabled={isReadOnly}
+        onInvalidCapture={() => setActiveTab("details")}
       >
-        <section hidden={section === "cases"}>
+        <section hidden={activeTab === "cases"}>
           <div className="grid2">
-            <Field
+            <FormField
               label="ชื่อโจทย์"
               required
               max={200}
-              value={p.title}
-              onChange={(title) => patch({ title })}
+              value={problem.title}
+              onChange={(title) => updateProblem({ title })}
             />
-            <Field
+            <FormField
               label="หมวดหมู่"
               max={100}
-              value={p.category}
-              onChange={(category) => patch({ category })}
+              value={problem.category}
+              onChange={(category) => updateProblem({ category })}
             />
           </div>
+
           <p className="field-hint">
-            {initial ? (
+            {existingProblem ? (
               <>
-                รหัสโจทย์ <code>{initial.problem_code}</code>
+                รหัสโจทย์ <code>{existingProblem.problem_code}</code>
               </>
             ) : (
               "ระบบจะสร้างรหัสโจทย์ให้อัตโนมัติเมื่อบันทึก"
             )}
           </p>
-          <Field
+
+          <FormField
             label="คำอธิบายโจทย์"
             required
             type="area"
-            value={p.statement}
-            onChange={(statement) => patch({ statement })}
+            value={problem.statement}
+            onChange={(statement) => updateProblem({ statement })}
           />
+
           <div className="grid2">
-            <Field
+            <FormField
               label="ข้อมูลเข้า"
               type="area"
-              value={p.input_description}
-              onChange={(input_description) => patch({ input_description })}
+              value={problem.input_description}
+              onChange={(input_description) =>
+                updateProblem({ input_description })
+              }
             />
-            <Field
+            <FormField
               label="ผลลัพธ์"
               type="area"
-              value={p.output_description}
-              onChange={(output_description) => patch({ output_description })}
+              value={problem.output_description}
+              onChange={(output_description) =>
+                updateProblem({ output_description })
+              }
             />
-            {(Object.keys(nums) as (keyof typeof nums)[]).map((k) => (
-              <Field
-                key={k}
-                type="number"
-                required
-                label={nums[k]}
-                hint={
-                  k === "memory_limit_mb"
-                    ? `จำกัด RAM ที่โปรแกรมใช้ได้ในแต่ละชุดทดสอบ ระบบรองรับสูงสุด ${MAX_MEMORY_MB} MB`
-                    : undefined
-                }
-                value={p[k]}
-                min={
-                  k === "semantic_threshold"
-                    ? 0
-                    : k === "memory_limit_mb"
-                      ? 1
-                      : 0.01
-                }
-                step={k === "memory_limit_mb" ? "1" : "0.01"}
-                max={
-                  k === "semantic_threshold"
-                    ? 100
-                    : k === "memory_limit_mb"
-                      ? MAX_MEMORY_MB
-                      : 999.99
-                }
-                onChange={(v) => patch({ [k]: Number(v) })}
-              />
-            ))}
+            <FormField
+              type="number"
+              required
+              label="คะแนนเต็ม"
+              value={problem.max_score}
+              min={0.01}
+              step="0.01"
+              max={999.99}
+              onChange={(value) => updateProblem({ max_score: Number(value) })}
+            />
+            <FormField
+              type="number"
+              required
+              label="เวลารัน (วินาที)"
+              value={problem.time_limit_sec}
+              min={0.01}
+              step="0.01"
+              max={999.99}
+              onChange={(value) =>
+                updateProblem({ time_limit_sec: Number(value) })
+              }
+            />
+            <FormField
+              type="number"
+              required
+              label="RAM สูงสุดต่อการรัน (MB)"
+              hint={`จำกัด RAM ที่โปรแกรมใช้ได้ในแต่ละชุดทดสอบ ระบบรองรับสูงสุด ${MAX_MEMORY_MB} MB`}
+              value={problem.memory_limit_mb}
+              min={1}
+              step="1"
+              max={MAX_MEMORY_MB}
+              onChange={(value) =>
+                updateProblem({ memory_limit_mb: Number(value) })
+              }
+            />
+            <FormField
+              type="number"
+              required
+              label="เกณฑ์ความเหมือน (%)"
+              value={problem.semantic_threshold}
+              min={0}
+              step="0.01"
+              max={100}
+              onChange={(value) =>
+                updateProblem({ semantic_threshold: Number(value) })
+              }
+            />
           </div>
+
           <h3>ภาษาที่อนุญาต</h3>
           <div className="tools">
-            {board.languages.map((l) => (
-              <Tick
-                key={l.language_id}
-                value={p.languages.includes(l.language_id)}
-                set={(v) =>
-                  patch({
-                    languages: v
-                      ? [...p.languages, l.language_id]
-                      : p.languages.filter((x) => x !== l.language_id),
-                  })
+            {board.languages.map((language) => (
+              <CheckboxField
+                key={language.language_id}
+                checked={problem.languages.includes(language.language_id)}
+                onChange={(checked) =>
+                  toggleAllowedLanguage(language.language_id, checked)
                 }
               >
-                {languageName(l.language_code)}
-              </Tick>
+                {languageName(language.language_code)}
+              </CheckboxField>
             ))}
           </div>
+
           <div className="grid2">
             <label>
               ภาษาเฉลย
               <select
-                value={p.reference_language_id}
-                onChange={(e) =>
-                  patch({ reference_language_id: Number(e.target.value) })
+                value={problem.reference_language_id}
+                onChange={(event) =>
+                  updateProblem({
+                    reference_language_id: Number(event.target.value),
+                  })
                 }
               >
-                {board.languages.map((l) => (
-                  <option key={l.language_id} value={l.language_id}>
-                    {languageName(l.language_code)}
+                {board.languages.map((language) => (
+                  <option
+                    key={language.language_id}
+                    value={language.language_id}
+                  >
+                    {languageName(language.language_code)}
                   </option>
                 ))}
               </select>
             </label>
+
             <label>
               นโยบาย Library
               <select
-                value={p.library_constraint_mode}
-                onChange={(e) =>
-                  patch({
-                    library_constraint_mode: e.target
+                value={problem.library_constraint_mode}
+                onChange={(event) =>
+                  updateProblem({
+                    library_constraint_mode: event.target
                       .value as Problem["library_constraint_mode"],
                   })
                 }
               >
-                {Object.entries(policies).map(([v, t]) => (
-                  <option key={v} value={v}>
-                    {t}
+                {Object.entries(policies).map(([policyKey, policyLabel]) => (
+                  <option key={policyKey} value={policyKey}>
+                    {policyLabel}
                   </option>
                 ))}
               </select>
             </label>
           </div>
-          {p.libraries.map((l, i) => (
-            <div key={i} className="tools">
+
+          {problem.libraries.map((libraryRule, index) => (
+            <div key={index} className="tools">
               <input
                 required
                 aria-label="ชื่อ Library"
                 maxLength={100}
-                value={l.library_name}
-                onChange={(e) =>
-                  patch({
-                    libraries: p.libraries.map((x, j) =>
-                      i === j ? { ...x, library_name: e.target.value } : x,
-                    ),
+                value={libraryRule.library_name}
+                onChange={(event) =>
+                  updateLibraryRule(index, {
+                    library_name: event.target.value,
                   })
                 }
               />
               <select
                 aria-label="กฎ Library"
-                value={l.rule_type}
-                onChange={(e) =>
-                  patch({
-                    libraries: p.libraries.map((x, j) =>
-                      i === j
-                        ? {
-                            ...x,
-                            rule_type:
-                              e.target.value === "ALLOWED"
-                                ? "ALLOWED"
-                                : "FORBIDDEN",
-                          }
-                        : x,
-                    ),
+                value={libraryRule.rule_type}
+                onChange={(event) =>
+                  updateLibraryRule(index, {
+                    rule_type:
+                      event.target.value === "ALLOWED"
+                        ? "ALLOWED"
+                        : "FORBIDDEN",
                   })
                 }
               >
@@ -378,19 +447,24 @@ export function ProblemEditor({ board, id, tab, save, cancel }: Props) {
               <button
                 type="button"
                 onClick={() =>
-                  patch({ libraries: p.libraries.filter((_, j) => i !== j) })
+                  updateProblem({
+                    libraries: problem.libraries.filter(
+                      (_, itemIndex) => itemIndex !== index,
+                    ),
+                  })
                 }
               >
                 นำออก
               </button>
             </div>
           ))}
+
           <button
             type="button"
             onClick={() =>
-              patch({
+              updateProblem({
                 libraries: [
-                  ...p.libraries,
+                  ...problem.libraries,
                   { library_name: "", rule_type: "FORBIDDEN" },
                 ],
               })
@@ -398,76 +472,88 @@ export function ProblemEditor({ board, id, tab, save, cancel }: Props) {
           >
             + เพิ่ม Library
           </button>
-          <Field
+
+          <FormField
             label="โค้ดเฉลย"
             type="code"
-            value={p.reference_solution}
-            onChange={(reference_solution) => patch({ reference_solution })}
+            value={problem.reference_solution}
+            onChange={(reference_solution) =>
+              updateProblem({ reference_solution })
+            }
           />
         </section>
       </fieldset>
+
       <fieldset
-        hidden={section !== "cases"}
-        disabled={readonly}
-        onInvalidCapture={() => setSection("cases")}
+        hidden={activeTab !== "cases"}
+        disabled={isReadOnly}
+        onInvalidCapture={() => setActiveTab("cases")}
       >
-        {p.cases.map((c, i) => {
-          const edit = (fields: Partial<typeof c>) =>
-            patch({
-              cases: p.cases.map((x, j) => (i === j ? { ...x, ...fields } : x)),
-            });
-          return (
-            <section key={i}>
-              <div className="bar">
-                <h3>ชุดทดสอบที่ {i + 1}</h3>
-                <Order
-                  i={i}
-                  length={p.cases.length}
-                  shift={(to) => patch({ cases: move(p.cases, i, to) })}
-                  remove={() =>
-                    patch({ cases: p.cases.filter((_, j) => i !== j) })
-                  }
-                />
-              </div>
-              <div className="grid2">
-                <Field
-                  label="Input"
-                  type="code"
-                  value={c.input_data}
-                  onChange={(input_data) => edit({ input_data })}
-                />
-                <Field
-                  label="Expected output"
-                  type="code"
-                  value={c.expected_output}
-                  onChange={(expected_output) => edit({ expected_output })}
-                />
-                <Field
-                  label="น้ำหนักคะแนน"
-                  type="number"
-                  required
-                  min={0.01}
-                  step="0.01"
-                  max={999.99}
-                  value={c.score_weight}
-                  onChange={(v) => edit({ score_weight: Number(v) })}
-                />
-                <Tick
-                  value={c.is_public}
-                  set={(is_public) => edit({ is_public })}
-                >
-                  แสดงเป็นตัวอย่างให้นิสิต
-                </Tick>
-              </div>
-            </section>
-          );
-        })}
+        {problem.cases.map((testCase, index) => (
+          <section key={index}>
+            <div className="bar">
+              <h3>ชุดทดสอบที่ {index + 1}</h3>
+              <OrderControls
+                index={index}
+                total={problem.cases.length}
+                onMove={(targetIndex) =>
+                  updateProblem({
+                    cases: moveItem(problem.cases, index, targetIndex),
+                  })
+                }
+                onRemove={() =>
+                  updateProblem({
+                    cases: problem.cases.filter(
+                      (_, itemIndex) => itemIndex !== index,
+                    ),
+                  })
+                }
+              />
+            </div>
+
+            <div className="grid2">
+              <FormField
+                label="Input"
+                type="code"
+                value={testCase.input_data}
+                onChange={(input_data) => updateTestCase(index, { input_data })}
+              />
+              <FormField
+                label="Expected output"
+                type="code"
+                value={testCase.expected_output}
+                onChange={(expected_output) =>
+                  updateTestCase(index, { expected_output })
+                }
+              />
+              <FormField
+                label="น้ำหนักคะแนน"
+                type="number"
+                required
+                min={0.01}
+                step="0.01"
+                max={999.99}
+                value={testCase.score_weight}
+                onChange={(value) =>
+                  updateTestCase(index, { score_weight: Number(value) })
+                }
+              />
+              <CheckboxField
+                checked={testCase.is_public}
+                onChange={(is_public) => updateTestCase(index, { is_public })}
+              >
+                แสดงเป็นตัวอย่างให้นิสิต
+              </CheckboxField>
+            </div>
+          </section>
+        ))}
+
         <button
           type="button"
           onClick={() =>
-            patch({
+            updateProblem({
               cases: [
-                ...p.cases,
+                ...problem.cases,
                 {
                   input_data: "",
                   expected_output: "",
@@ -481,48 +567,52 @@ export function ProblemEditor({ board, id, tab, save, cancel }: Props) {
           + เพิ่มชุดทดสอบ
         </button>
       </fieldset>
-      <Finish cancel={cancel} disabled={readonly} />
+
+      <FormFooter cancel={cancel} readOnly={isReadOnly} />
     </form>
   );
 }
 
-export function CourseEditor({
-  save,
-  cancel,
-}: {
-  save: Props["save"];
-  cancel: Props["cancel"];
-}) {
-  const [term, setTerm] = useState("1");
-  const [year, setYear] = useState(String(new Date().getFullYear() + 543));
-  const [code, setCode] = useState("");
-  const [name, setName] = useState("");
+type CourseEditorProps = {
+  save: EditorProps["save"];
+  cancel: EditorProps["cancel"];
+};
+
+const SEMESTERS = ["1", "2", "3", "ฤดูร้อน"];
+
+export function CourseEditor({ save, cancel }: CourseEditorProps) {
+  const currentBuddhistYear = String(new Date().getFullYear() + 543);
+  const [semesterTerm, setSemesterTerm] = useState("1");
+  const [academicYear, setAcademicYear] = useState(currentBuddhistYear);
+  const [courseCode, setCourseCode] = useState("");
+  const [courseName, setCourseName] = useState("");
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const courseData: TeachingCourse = {
+      course_code: courseCode,
+      course_name: courseName,
+      semester: `${semesterTerm}/${academicYear}`,
+    };
+    save({ kind: "course", data: courseData });
+  }
+
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        const data: TeachingCourse = {
-          course_code: code,
-          course_name: name,
-          semester: term + "/" + year,
-        };
-        save({ kind: "course", data });
-      }}
-    >
+    <form onSubmit={handleSubmit}>
       <section>
-        <Field
+        <FormField
           required
           label="รหัสวิชา"
           max={20}
-          value={code}
-          onChange={setCode}
+          value={courseCode}
+          onChange={setCourseCode}
         />
-        <Field
+        <FormField
           required
           label="ชื่อวิชา"
           max={150}
-          value={name}
-          onChange={setName}
+          value={courseName}
+          onChange={setCourseName}
         />
         <div className="grid2">
           <label>
@@ -532,24 +622,35 @@ export function CourseEditor({
               inputMode="numeric"
               pattern="[0-9]{4}"
               maxLength={4}
-              value={year}
-              onChange={(e) => setYear(e.target.value)}
+              value={academicYear}
+              onChange={(event) => setAcademicYear(event.target.value)}
             />
           </label>
           <label>
             ภาคเรียน *
-            <select value={term} onChange={(e) => setTerm(e.target.value)}>
-              {["1", "2", "3", "ฤดูร้อน"].map((t) => (
-                <option key={t}>{t}</option>
+            <select
+              value={semesterTerm}
+              onChange={(event) => setSemesterTerm(event.target.value)}
+            >
+              {SEMESTERS.map((term) => (
+                <option key={term}>{term}</option>
               ))}
             </select>
           </label>
         </div>
       </section>
-      <Finish cancel={cancel} />
+      <FormFooter cancel={cancel} />
     </form>
   );
 }
+
+const EXAM_TABS = {
+  details: "รายละเอียด",
+  items: "ชุดข้อสอบ",
+  people: "ผู้มีสิทธิ์สอบ",
+};
+
+const MAX_IMPORT_FILE_BYTES = 500_000;
 
 export function ExamEditor({
   board,
@@ -558,10 +659,11 @@ export function ExamEditor({
   save,
   cancel,
   courseId,
-}: Props & { courseId: number | null }) {
-  const initial = board.exams.find((e) => e.exam_id === id);
-  const [exam, update] = useState<Exam>(
-    initial ?? {
+}: EditorProps & { courseId: number | null }) {
+  const existingExam = board.exams.find((item) => item.exam_id === id);
+
+  const [exam, setExam] = useState<Exam>(
+    existingExam ?? {
       title: "",
       description: "",
       course_id: courseId,
@@ -577,285 +679,355 @@ export function ExamEditor({
       emails: [],
     },
   );
-  const [section, setSection] = useState(tab);
+  const [activeTab, setActiveTab] = useState(tab);
   const [importText, setImportText] = useState("");
-  const [warning, warn] = useState("");
-  const patch = (fields: Partial<Exam>) => update({ ...exam, ...fields });
-  const frozen =
-    !!initial && (initial.status !== "DRAFT" || locked(board, initial.exam_id));
-  const available = board.problems.filter(
-    (p) => !exam.items.some((x) => x.problem_id === p.problem_id),
+  const [warningMessage, setWarningMessage] = useState("");
+
+  function updateExam(fields: Partial<Exam>) {
+    setExam({ ...exam, ...fields });
+  }
+
+  const isItemsLocked =
+    Boolean(existingExam) &&
+    (existingExam!.status !== "DRAFT" || locked(board, existingExam!.exam_id));
+
+  const availableProblems = board.problems.filter(
+    (problem) =>
+      !exam.items.some((item) => item.problem_id === problem.problem_id),
   );
-  function importList() {
-    const entries = importText
+
+  const courseMembers = board.members.filter(
+    (member) => member.course_id === exam.course_id,
+  );
+
+  const totalAssignedScore = exam.items.reduce(
+    (sum, item) => sum + item.assigned_score,
+    0,
+  );
+
+  function handleImportEmails() {
+    const emailEntries = importText
       .toLowerCase()
       .split(/[\s,;]+/)
-      .map((x) => x.replace(/^"|"$/g, ""))
+      .map((entry) => entry.replace(/^"|"$/g, ""))
       .filter(Boolean);
-    if (
-      !entries.length ||
-      entries.some((x) => !/^[^@\s]+@msu\.ac\.th$/.test(x))
-    ) {
-      warn("ใช้เฉพาะอีเมล @msu.ac.th คั่นด้วยช่องว่าง จุลภาค หรือขึ้นบรรทัดใหม่");
+
+    const hasInvalidEmail = emailEntries.some(
+      (entry) => !/^[^@\s]+@msu\.ac\.th$/.test(entry),
+    );
+
+    if (emailEntries.length === 0 || hasInvalidEmail) {
+      setWarningMessage(
+        "ใช้เฉพาะอีเมล @msu.ac.th คั่นด้วยช่องว่าง จุลภาค หรือขึ้นบรรทัดใหม่",
+      );
       return;
     }
-    patch({ emails: [...new Set([...exam.emails, ...entries])] });
+
+    const mergedEmails = Array.from(new Set([...exam.emails, ...emailEntries]));
+    updateExam({ emails: mergedEmails });
     setImportText("");
-    warn("");
+    setWarningMessage("");
   }
+
+  async function handleEmailFileUpload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    try {
+      if (file.size > MAX_IMPORT_FILE_BYTES) {
+        throw new Error("file_too_large");
+      }
+      const fileContent = await file.text();
+      setImportText(fileContent.replace(/^email\s*\r?\n/i, ""));
+      setWarningMessage("");
+    } catch {
+      setWarningMessage("อ่านไฟล์ไม่ได้หรือไฟล์ใหญ่กว่า 500 KB");
+    }
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (importText.trim()) {
+      setActiveTab("people");
+      setWarningMessage("กดเพิ่มรายชื่อหรือล้างข้อความก่อนบันทึก");
+      return;
+    }
+
+    save({ kind: "exam", id, data: exam });
+  }
+
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (importText.trim()) {
-          setSection("people");
-          warn("กดเพิ่มรายชื่อหรือล้างข้อความก่อนบันทึก");
-          return;
-        }
-        save({ kind: "exam", id, data: exam });
-      }}
-    >
+    <form onSubmit={handleSubmit}>
       <div className="tools tabs">
-        {Object.entries({
-          details: "รายละเอียด",
-          items: "ชุดข้อสอบ",
-          people: "ผู้มีสิทธิ์สอบ",
-        }).map(([v, t]) => (
+        {Object.entries(EXAM_TABS).map(([tabKey, tabLabel]) => (
           <button
+            key={tabKey}
             type="button"
-            aria-pressed={section === v}
-            key={v}
-            onClick={() => setSection(v)}
+            aria-pressed={activeTab === tabKey}
+            onClick={() => setActiveTab(tabKey)}
           >
-            {t}
+            {tabLabel}
           </button>
         ))}
       </div>
+
       <section
-        hidden={section !== "details"}
-        onInvalidCapture={() => setSection("details")}
+        hidden={activeTab !== "details"}
+        onInvalidCapture={() => setActiveTab("details")}
       >
-        {initial && !initial.course_id && (
+        {existingExam && !existingExam.course_id && (
           <label>
             เลือกวิชาสำหรับรอบสอบเดิม *
             <select
               required
               value={exam.course_id ?? ""}
               onChange={(event) =>
-                patch({ course_id: Number(event.target.value) || null })
+                updateExam({ course_id: Number(event.target.value) || null })
               }
             >
               <option value="">เลือกวิชา</option>
-              {board.courses.map((c) => (
-                <option key={c.course_id} value={c.course_id}>
-                  {c.course_code} · {c.course_name} · {c.semester}
+              {board.courses.map((course) => (
+                <option key={course.course_id} value={course.course_id}>
+                  {course.course_code} · {course.course_name} ·{" "}
+                  {course.semester}
                 </option>
               ))}
             </select>
           </label>
         )}
-        <Field
+
+        <FormField
           label="ชื่อรอบสอบ"
           required
           max={200}
           value={exam.title}
-          onChange={(title) => patch({ title })}
+          onChange={(title) => updateExam({ title })}
         />
-        <Field
+        <FormField
           label="คำชี้แจง"
           type="area"
           value={exam.description}
-          onChange={(description) => patch({ description })}
+          onChange={(description) => updateExam({ description })}
         />
+
         <div className="grid2">
-          <Field
+          <FormField
             label="เวลาเปิด (ไทย)"
             required
             type="datetime-local"
             value={exam.opens_at}
-            onChange={(opens_at) => patch({ opens_at })}
+            onChange={(opens_at) => updateExam({ opens_at })}
           />
-          <Field
+          <FormField
             label="เวลาปิด (ไทย)"
             required
             type="datetime-local"
             value={exam.closes_at}
-            onChange={(closes_at) => patch({ closes_at })}
+            onChange={(closes_at) => updateExam({ closes_at })}
           />
-          <Field
+          <FormField
             label="รหัสห้องสอบ"
             max={50}
             value={exam.room_code}
-            onChange={(room_code) => patch({ room_code })}
+            onChange={(room_code) => updateExam({ room_code })}
           />
           <label>
             สถานะ
             <select
               value={exam.status}
-              onChange={(e) =>
-                patch({ status: e.target.value as Exam["status"] })
+              onChange={(event) =>
+                updateExam({ status: event.target.value as Exam["status"] })
               }
             >
-              {Object.entries(statuses).map(([v, t]) => (
-                <option key={v} value={v}>
-                  {t}
+              {Object.entries(statuses).map(([statusKey, statusLabel]) => (
+                <option key={statusKey} value={statusKey}>
+                  {statusLabel}
                 </option>
               ))}
             </select>
           </label>
         </div>
-        <Tick
-          value={exam.is_approved}
-          set={(is_approved) => patch({ is_approved })}
+
+        <CheckboxField
+          checked={exam.is_approved}
+          onChange={(is_approved) => updateExam({ is_approved })}
         >
           อนุมัติให้แสดงรอบนี้แก่นิสิตเมื่อสถานะเป็นเปิดสอบ
-        </Tick>
-        <Tick
-          value={exam.allow_review}
-          set={(allow_review) => patch({ allow_review })}
+        </CheckboxField>
+        <CheckboxField
+          checked={exam.allow_review}
+          onChange={(allow_review) => updateExam({ allow_review })}
         >
           ให้ดูผลย้อนหลัง
-        </Tick>
-        <Tick
-          value={exam.leaderboard_enabled}
-          set={(leaderboard_enabled) => patch({ leaderboard_enabled })}
+        </CheckboxField>
+        <CheckboxField
+          checked={exam.leaderboard_enabled}
+          onChange={(leaderboard_enabled) =>
+            updateExam({ leaderboard_enabled })
+          }
         >
           แสดงอันดับคะแนน
-        </Tick>
+        </CheckboxField>
       </section>
+
       <section
-        hidden={section !== "items"}
-        onInvalidCapture={() => setSection("items")}
+        hidden={activeTab !== "items"}
+        onInvalidCapture={() => setActiveTab("items")}
       >
         <h3>
-          {exam.items.length} ข้อ ·{" "}
-          {exam.items.reduce((sum, x) => sum + x.assigned_score, 0)} คะแนน
+          {exam.items.length} ข้อ · {totalAssignedScore} คะแนน
         </h3>
-        {frozen && <p>จัดชุดได้เมื่อเป็นฉบับร่างและยังไม่มีผู้ส่งคำตอบ</p>}
-        <fieldset disabled={frozen}>
-          {exam.items.map((item, i) => (
-            <div key={item.problem_id} className="bar row">
-              <strong>
-                {i + 1}.{" "}
-                {
-                  board.problems.find((p) => p.problem_id === item.problem_id)
-                    ?.title
-                }
-              </strong>
-              <Field
-                required
-                type="number"
-                step="0.01"
-                max={999.99}
-                min={0.01}
-                label="คะแนน"
-                value={item.assigned_score}
-                onChange={(v) =>
-                  patch({
-                    items: exam.items.map((x, j) =>
-                      i === j ? { ...x, assigned_score: Number(v) } : x,
-                    ),
-                  })
-                }
-              />
-              <Order
-                i={i}
-                length={exam.items.length}
-                shift={(to) => patch({ items: move(exam.items, i, to) })}
-                remove={() =>
-                  patch({ items: exam.items.filter((_, j) => i !== j) })
-                }
-              />
-            </div>
-          ))}
+        {isItemsLocked && (
+          <p>จัดชุดได้เมื่อเป็นฉบับร่างและยังไม่มีผู้ส่งคำตอบ</p>
+        )}
+
+        <fieldset disabled={isItemsLocked}>
+          {exam.items.map((item, index) => {
+            const problemTitle = board.problems.find(
+              (problem) => problem.problem_id === item.problem_id,
+            )?.title;
+
+            return (
+              <div key={item.problem_id} className="bar row">
+                <strong>
+                  {index + 1}. {problemTitle}
+                </strong>
+                <FormField
+                  required
+                  type="number"
+                  step="0.01"
+                  max={999.99}
+                  min={0.01}
+                  label="คะแนน"
+                  value={item.assigned_score}
+                  onChange={(value) =>
+                    updateExam({
+                      items: exam.items.map((existingItem, itemIndex) =>
+                        itemIndex === index
+                          ? { ...existingItem, assigned_score: Number(value) }
+                          : existingItem,
+                      ),
+                    })
+                  }
+                />
+                <OrderControls
+                  index={index}
+                  total={exam.items.length}
+                  onMove={(targetIndex) =>
+                    updateExam({
+                      items: moveItem(exam.items, index, targetIndex),
+                    })
+                  }
+                  onRemove={() =>
+                    updateExam({
+                      items: exam.items.filter(
+                        (_, itemIndex) => itemIndex !== index,
+                      ),
+                    })
+                  }
+                />
+              </div>
+            );
+          })}
+
           <label>
             เลือกโจทย์จากคลัง
             <select
               value=""
-              onChange={(e) => {
-                const p = available.find(
-                  (x) => x.problem_id === Number(e.target.value),
+              onChange={(event) => {
+                const selectedProblem = availableProblems.find(
+                  (problem) =>
+                    problem.problem_id === Number(event.target.value),
                 );
-                if (p)
-                  patch({
+                if (selectedProblem) {
+                  updateExam({
                     items: [
                       ...exam.items,
-                      { problem_id: p.problem_id, assigned_score: p.max_score },
+                      {
+                        problem_id: selectedProblem.problem_id,
+                        assigned_score: selectedProblem.max_score,
+                      },
                     ],
                   });
+                }
               }}
             >
               <option value="">
-                {available.length ? "เพิ่มโจทย์…" : "ไม่มีโจทย์เพิ่มเติม"}
+                {availableProblems.length > 0
+                  ? "เพิ่มโจทย์…"
+                  : "ไม่มีโจทย์เพิ่มเติม"}
               </option>
-              {available.map((p) => (
-                <option key={p.problem_id} value={p.problem_id}>
-                  {p.problem_code} · {p.title}
+              {availableProblems.map((problem) => (
+                <option key={problem.problem_id} value={problem.problem_id}>
+                  {problem.problem_code} · {problem.title}
                 </option>
               ))}
             </select>
           </label>
         </fieldset>
       </section>
-      <section hidden={section !== "people"}>
-        <Tick value={exam.is_public} set={(is_public) => patch({ is_public })}>
+
+      <section hidden={activeTab !== "people"}>
+        <CheckboxField
+          checked={exam.is_public}
+          onChange={(is_public) => updateExam({ is_public })}
+        >
           เปิดให้สมาชิกวิชาทุกคนเข้าสอบ
-        </Tick>
+        </CheckboxField>
+
         {!exam.is_public && (
           <fieldset>
             <legend>เลือกจากสมาชิกในวิชา</legend>
-            {board.members
-              .filter((m) => m.course_id === exam.course_id)
-              .map((m) => (
-                <Tick
-                  key={m.email}
-                  value={exam.emails.includes(m.email)}
-                  set={(checked) =>
-                    patch({
-                      emails: checked
-                        ? [...exam.emails, m.email]
-                        : exam.emails.filter((e) => e !== m.email),
-                    })
-                  }
-                >
-                  {m.fullname} {m.email}
-                </Tick>
-              ))}
+            {courseMembers.map((member) => (
+              <CheckboxField
+                key={member.email}
+                checked={exam.emails.includes(member.email)}
+                onChange={(checked) =>
+                  updateExam({
+                    emails: checked
+                      ? [...exam.emails, member.email]
+                      : exam.emails.filter(
+                          (existingEmail) => existingEmail !== member.email,
+                        ),
+                  })
+                }
+              >
+                {member.fullname} {member.email}
+              </CheckboxField>
+            ))}
           </fieldset>
         )}
-        {exam.is_public && <p>รายชื่อด้านล่างจะมีผลเมื่อปิดการเข้าถึงทั่วไป</p>}
-        <Field
+
+        {exam.is_public && (
+          <p>รายชื่อด้านล่างจะมีผลเมื่อปิดการเข้าถึงทั่วไป</p>
+        )}
+
+        <FormField
           label="อีเมลมหาวิทยาลัย (หนึ่งรายการต่อบรรทัด)"
           type="area"
           value={importText}
           onChange={setImportText}
         />
+
         <div className="tools">
           <label>
             นำเข้าไฟล์อีเมลคอลัมน์เดียว (.csv, .txt)
             <input
               type="file"
               accept=".csv,.txt"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                try {
-                  if (file.size > 500000) throw Error();
-                  setImportText(
-                    (await file.text()).replace(/^email\s*\r?\n/i, ""),
-                  );
-                  warn("");
-                } catch {
-                  warn("อ่านไฟล์ไม่ได้หรือไฟล์ใหญ่กว่า 500 KB");
-                }
-              }}
+              onChange={handleEmailFileUpload}
             />
           </label>
-          <button type="button" onClick={importList}>
+          <button type="button" onClick={handleImportEmails}>
             เพิ่มรายชื่อ
           </button>
         </div>
-        {warning && <p role="alert">{warning}</p>}
+
+        {warningMessage && <p role="alert">{warningMessage}</p>}
+
         <h3>ผู้มีสิทธิ์สอบ {exam.emails.length} คน</h3>
         {exam.emails.map((email) => (
           <div key={email} className="bar row">
@@ -863,7 +1035,11 @@ export function ExamEditor({
             <button
               type="button"
               onClick={() =>
-                patch({ emails: exam.emails.filter((x) => x !== email) })
+                updateExam({
+                  emails: exam.emails.filter(
+                    (existingEmail) => existingEmail !== email,
+                  ),
+                })
               }
             >
               นำออก
@@ -871,7 +1047,8 @@ export function ExamEditor({
           </div>
         ))}
       </section>
-      <Finish cancel={cancel} />
+
+      <FormFooter cancel={cancel} />
     </form>
   );
 }

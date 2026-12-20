@@ -1,8 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 import type { Live } from "./live-workspace";
 import "./exam-layout.css";
 
@@ -19,7 +19,11 @@ const CodeEditor = dynamic(() => import("./code-editor"), {
 
 type RunResult = {
   status:
-    "success" | "execution_error" | "timeout" | "output_limit" | "runner_error";
+    | "success"
+    | "execution_error"
+    | "timeout"
+    | "output_limit"
+    | "runner_error";
   stdout: string;
   stderr: string;
   exitCode: number | null;
@@ -27,7 +31,12 @@ type RunResult = {
   error?: string;
 };
 
-const languageOptions: Record<LanguageId, { label: string; filename: string }> =
+type ExamWorkspaceProps = {
+  live: Live;
+  points: number;
+};
+
+const LANGUAGE_OPTIONS: Record<LanguageId, { label: string; filename: string }> =
   {
     python3: { label: "Python", filename: "main.py" },
     c17: { label: "C", filename: "main.c" },
@@ -35,76 +44,139 @@ const languageOptions: Record<LanguageId, { label: string; filename: string }> =
     java21: { label: "Java", filename: "Main.java" },
   };
 
-function formatTime(seconds: number) {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const remaining = seconds % 60;
-  return [hours, minutes, remaining]
+const LIBRARY_POLICY_LABELS: Record<string, string> = {
+  UNRESTRICTED: "ใช้ไลบรารีได้",
+  NO_LIBRARY: "ห้ามใช้ไลบรารี",
+  STANDARD_ONLY: "เฉพาะไลบรารีมาตรฐาน",
+};
+
+function formatCountdown(totalSeconds: number): string {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  return [hours, minutes, seconds]
     .map((part) => String(part).padStart(2, "0"))
     .join(":");
 }
 
-type ExamProps = { live: Live; points: number };
-
-export default function ExamWorkspace({ points, live }: ExamProps) {
-  const q = live.question;
-  const examples = q.examples;
-  const first = q.languages[0].id;
-  const draftKey = (id: LanguageId) => q.id + "-" + id;
-  function starter(id: LanguageId) {
-    return live.drafts.get(draftKey(id)) ?? "";
+function getRunStatusText(
+  isRunning: boolean,
+  activeMode: "run" | "review" | null,
+  runResult: RunResult | null,
+): string {
+  if (isRunning) {
+    return activeMode === "review" ? "กำลังรันและรอผลตรวจ" : "กำลังรัน";
   }
+
+  switch (runResult?.status) {
+    case "success":
+      return "รันสำเร็จ";
+    case "timeout":
+      return "หมดเวลา";
+    case "output_limit":
+      return "ผลลัพธ์เกินขนาด";
+    case "execution_error":
+      return "โปรแกรมจบด้วย error";
+    case "runner_error":
+      return "Docker runner ขัดข้อง";
+    default:
+      return "ยังไม่รัน";
+  }
+}
+
+function getSubmissionStatusLabel(lastStatus: string | null): string {
+  if (lastStatus === "PENDING") {
+    return "รอตรวจ";
+  }
+  if (lastStatus) {
+    return "ส่งแล้ว";
+  }
+  return "ยังไม่ได้ส่ง";
+}
+
+export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
+  const question = live.question;
+  const examples = question.examples;
+  const defaultLanguage = question.languages[0].id;
+
+  function buildDraftKey(languageId: LanguageId): string {
+    return `${question.id}-${languageId}`;
+  }
+
+  function getSavedDraft(languageId: LanguageId): string {
+    return live.drafts.get(buildDraftKey(languageId)) ?? "";
+  }
+
   const [percent, setPercent] = useState<number | null>(null);
   const [submittedCode, setSubmittedCode] = useState("");
-  const [showRun, setShowRun] = useState(true);
-  const [language, setLanguage] = useState<LanguageId>(first);
-  const [code, setCode] = useState(() => starter(first));
-  const [activeExample, setActiveExample] = useState(0);
-  const [remaining, setRemaining] = useState(
+  const [showRunPanel, setShowRunPanel] = useState(true);
+  const [selectedLanguage, setSelectedLanguage] =
+    useState<LanguageId>(defaultLanguage);
+  const [sourceCode, setSourceCode] = useState(() =>
+    getSavedDraft(defaultLanguage),
+  );
+  const [activeExampleIndex, setActiveExampleIndex] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState(() =>
     Math.max(0, Math.ceil((live.end - live.now) / 1000)),
   );
-  const [notice, setNotice] = useState("");
+  const [noticeMessage, setNoticeMessage] = useState("");
   const [runResult, setRunResult] = useState<RunResult | null>(null);
-  const [action, setAction] = useState<"run" | "review" | null>(null);
-  const expired = remaining === 0;
-  const running = action !== null;
-  const end = live.end;
+  const [activeMode, setActiveMode] = useState<"run" | "review" | null>(null);
   const [resetVersion, setResetVersion] = useState(0);
-  const updateCode = useCallback((value: string) => {
-    setCode(value);
+
+  const isExpired = remainingSeconds === 0;
+  const isRunning = activeMode !== null;
+
+  const handleCodeChange = useCallback((nextCode: string) => {
+    setSourceCode(nextCode);
     setRunResult(null);
-    setNotice("");
+    setNoticeMessage("");
   }, []);
+
+  // เก็บร่างโค้ดของแต่ละข้อ/แต่ละภาษาไว้ในหน่วยความจำระหว่างสลับข้อ
   const drafts = live.drafts;
-  const key = draftKey(language);
+  const currentDraftKey = buildDraftKey(selectedLanguage);
   useEffect(() => {
-    drafts?.set(key, code);
-  }, [drafts, key, code]);
-  const languageOption = languageOptions[language];
+    drafts.set(currentDraftKey, sourceCode);
+  }, [drafts, currentDraftKey, sourceCode]);
 
+  // นับถอยหลังเวลาสอบทุก 1 วินาที
+  const examEndTime = live.end;
   useEffect(() => {
-    const timer = window.setInterval(
-      () => setRemaining(Math.max(0, Math.ceil((end - Date.now()) / 1000))),
+    const timer = window.setInterval(() => {
+      const secondsLeft = Math.max(
+        0,
+        Math.ceil((examEndTime - Date.now()) / 1000),
+      );
+      setRemainingSeconds(secondsLeft);
+    }, 1000);
 
-      1000,
-    );
     return () => window.clearInterval(timer);
-  }, [end]);
+  }, [examEndTime]);
 
-  function changeLanguage(nextLanguage: LanguageId) {
+  const currentLanguageOption = LANGUAGE_OPTIONS[selectedLanguage];
+  const currentLanguageLabel =
+    question.languages.find((item) => item.id === selectedLanguage)?.label ??
+    currentLanguageOption.label;
+
+  function handleLanguageChange(nextLanguage: LanguageId) {
     setPercent(null);
-    setLanguage(nextLanguage);
-    setCode(starter(nextLanguage));
+    setSelectedLanguage(nextLanguage);
+    setSourceCode(getSavedDraft(nextLanguage));
     setRunResult(null);
-    setNotice("");
+    setNoticeMessage("");
   }
 
-  async function runExample(mode: "run" | "review") {
-    if (running || expired) return;
-    setShowRun(mode === "run");
+  async function handleRunOrSubmit(mode: "run" | "review") {
+    if (isRunning || isExpired) {
+      return;
+    }
+
+    setShowRunPanel(mode === "run");
     setPercent(null);
-    setAction(mode);
-    setNotice("");
+    setActiveMode(mode);
+    setNoticeMessage("");
     setRunResult(null);
 
     try {
@@ -114,89 +186,91 @@ export default function ExamWorkspace({ points, live }: ExamProps) {
         body: JSON.stringify({
           section: live.section,
           exam: live.exam,
-          problem: live.question.id,
-          language,
-          sourceCode: code,
-          exampleIndex: activeExample,
+          problem: question.id,
+          language: selectedLanguage,
+          sourceCode,
+          exampleIndex: activeExampleIndex,
           review: mode === "review",
         }),
       });
+
       if (response.status === 401) {
-        setNotice("เซสชันหมดอายุ กรุณาคัดลอกโค้ดไว้แล้วเข้าสู่ระบบอีกครั้ง");
+        setNoticeMessage(
+          "เซสชันหมดอายุ กรุณาคัดลอกโค้ดไว้แล้วเข้าสู่ระบบอีกครั้ง",
+        );
         return;
       }
+
       if (!response.ok) {
-        setNotice(
+        setNoticeMessage(
           response.status === 403
             ? "หมดเวลาสอบหรือไม่มีสิทธิ์เข้ารอบนี้"
             : "ดำเนินการไม่สำเร็จ ตรวจโค้ดแล้วลองอีกครั้ง",
         );
         return;
       }
+
       if (mode === "review") {
         const grade = await response.json().catch(() => null);
+
         if (
-          response.ok &&
           typeof grade?.percent === "number" &&
-          typeof grade.locked === "boolean"
+          typeof grade?.locked === "boolean"
         ) {
-          setSubmittedCode(code);
+          setSubmittedCode(sourceCode);
           setPercent(grade.percent);
           live.submitted(grade.locked ? "AC" : "WA");
-          setNotice("ส่งแล้ว · " + grade.score + " / " + points + " คะแนน");
+          setNoticeMessage(`ส่งแล้ว · ${grade.score} / ${points} คะแนน`);
         } else if (grade?.pending) {
           live.submitted("PENDING");
-          setNotice("บันทึกคำตอบแล้ว ระบบตรวจยังไม่พร้อม กรุณาแจ้งอาจารย์");
-        } else {
-          setNotice(
-            response.status === 409
-              ? "กำลังตรวจคำตอบนี้อยู่"
-              : "ตรวจคำตอบไม่สำเร็จ กรุณาลองอีกครั้ง",
+          setNoticeMessage(
+            "บันทึกคำตอบแล้ว ระบบตรวจยังไม่พร้อม กรุณาแจ้งอาจารย์",
           );
+        } else {
+          setNoticeMessage("ตรวจคำตอบไม่สำเร็จ กรุณาลองอีกครั้ง");
         }
         return;
       }
+
       const data = (await response
         .json()
         .catch(() => null)) as RunResult | null;
 
       if (!data || typeof data.status !== "string") {
-        setNotice("รับผลจาก Docker runner ไม่สำเร็จ กรุณาลองอีกครั้ง");
+        setNoticeMessage("รับผลจาก Docker runner ไม่สำเร็จ กรุณาลองอีกครั้ง");
         return;
       }
 
       setRunResult(data);
     } catch {
-      setNotice("เชื่อมต่อ Docker runner ไม่ได้ กรุณาตรวจสอบว่าเซิร์ฟเวอร์กำลังทำงาน");
+      setNoticeMessage(
+        "เชื่อมต่อ Docker runner ไม่ได้ กรุณาตรวจสอบว่าเซิร์ฟเวอร์กำลังทำงาน",
+      );
     } finally {
-      setAction(null);
+      setActiveMode(null);
     }
   }
 
-  function resetCode() {
-    if (!confirm("ล้างโค้ดของภาษานี้?")) return;
+  function handleResetCode() {
+    if (!confirm("ล้างโค้ดของภาษานี้?")) {
+      return;
+    }
+
     setResetVersion((version) => version + 1);
     setPercent(null);
-    setCode("");
+    setSourceCode("");
     setRunResult(null);
-    setNotice("ล้างโค้ดแล้ว");
+    setNoticeMessage("ล้างโค้ดแล้ว");
   }
 
-  const runStatusText = running
-    ? action === "review"
-      ? "กำลังรันและรอผลตรวจ"
-      : "กำลังรัน"
-    : runResult?.status === "success"
-      ? "รันสำเร็จ"
-      : runResult?.status === "timeout"
-        ? "หมดเวลา"
-        : runResult?.status === "output_limit"
-          ? "ผลลัพธ์เกินขนาด"
-          : runResult?.status === "execution_error"
-            ? "โปรแกรมจบด้วย error"
-            : runResult?.status === "runner_error"
-              ? "Docker runner ขัดข้อง"
-              : "ยังไม่รัน";
+  const runStatusText = getRunStatusText(isRunning, activeMode, runResult);
+  const runBadgeState = !runResult
+    ? "idle"
+    : runResult.status === "success"
+      ? "success"
+      : "error";
+
+  const activeExample = examples[activeExampleIndex];
 
   return (
     <main className="ipass-exam-workspace">
@@ -216,31 +290,34 @@ export default function ExamWorkspace({ points, live }: ExamProps) {
             <span className="ipass-session-dot" />
             {live.title}
           </span>
+
           <select
             className="ipass-session-chip"
             aria-label="เลือกข้อ"
             value={live.index}
-            disabled={running}
-            onChange={(e) => live.select(+e.target.value)}
+            disabled={isRunning}
+            onChange={(event) => live.select(Number(event.target.value))}
           >
-            {Array.from({ length: live.count }, (_, i) => (
-              <option key={i} value={i}>
-                ข้อ {i + 1} / {live.count}
+            {Array.from({ length: live.count }, (_, questionIndex) => (
+              <option key={questionIndex} value={questionIndex}>
+                ข้อ {questionIndex + 1} / {live.count}
               </option>
             ))}
           </select>
+
           <span className="ipass-session-chip ipass-session-timer">
             <TimerIcon />
-            {formatTime(remaining)}
+            {formatCountdown(remainingSeconds)}
           </span>
         </div>
 
         <div className="ipass-exam-header-actions">
           <Link
-            href={"/home/courses/" + live.section}
-            onClick={(e) => {
-              if (!confirm("กลับรายวิชา? โค้ดที่ยังไม่ได้ส่งจะหายไป"))
-                e.preventDefault();
+            href={`/home/courses/${live.section}`}
+            onClick={(event) => {
+              if (!confirm("กลับรายวิชา? โค้ดที่ยังไม่ได้ส่งจะหายไป")) {
+                event.preventDefault();
+              }
             }}
           >
             กลับรายวิชา
@@ -253,35 +330,37 @@ export default function ExamWorkspace({ points, live }: ExamProps) {
           <div className="ipass-problem-scroll">
             <div className="ipass-problem-kicker-row">
               <span className="ipass-problem-kicker">
-                {"ข้อ " +
-                  (live.index + 1) +
-                  " · " +
-                  (q.last === "PENDING"
-                    ? "รอตรวจ"
-                    : q.last
-                      ? "ส่งแล้ว"
-                      : "ยังไม่ได้ส่ง")}
+                ข้อ {live.index + 1} · {getSubmissionStatusLabel(question.last)}
               </span>
               <span className="ipass-problem-points">{points} คะแนน</span>
             </div>
-            <h1 id="problem-title">{q.title}</h1>
+
+            <h1 id="problem-title">{question.title}</h1>
+
             <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-              <p>{q.statement}</p>
-              {q.input && (
+              <p>{question.statement}</p>
+
+              {question.input && (
                 <section className="ipass-problem-note">
                   <strong>ข้อมูลเข้า</strong>
-                  <p>{q.input}</p>
+                  <p>{question.input}</p>
                 </section>
               )}
-              {q.output && (
+
+              {question.output && (
                 <section className="ipass-problem-note">
                   <strong>ข้อมูลออก</strong>
-                  <p>{q.output}</p>
+                  <p>{question.output}</p>
                 </section>
               )}
             </div>
+
             <section className="ipass-problem-section">
-              <h2>{examples.length ? "ตัวอย่างข้อมูล" : "ไม่มีตัวอย่างสาธารณะ"}</h2>
+              <h2>
+                {examples.length > 0
+                  ? "ตัวอย่างข้อมูล"
+                  : "ไม่มีตัวอย่างสาธารณะ"}
+              </h2>
               <div className="ipass-problem-examples">
                 <table>
                   <thead>
@@ -312,21 +391,13 @@ export default function ExamWorkspace({ points, live }: ExamProps) {
               <h2>ข้อกำหนด</h2>
               <ul>
                 <li>
-                  {q.time} วินาที · {q.memory} MB
+                  {question.time} วินาที · {question.memory} MB
                 </li>
-                <li>
-                  {
-                    {
-                      UNRESTRICTED: "ใช้ไลบรารีได้",
-                      NO_LIBRARY: "ห้ามใช้ไลบรารี",
-                      STANDARD_ONLY: "เฉพาะไลบรารีมาตรฐาน",
-                    }[q.policy]
-                  }
-                </li>
-                {q.libraries.map((l) => (
-                  <li key={l.library_name}>
-                    {l.rule_type === "ALLOWED" ? "อนุญาต" : "ห้าม"}{" "}
-                    {l.library_name}
+                <li>{LIBRARY_POLICY_LABELS[question.policy]}</li>
+                {question.libraries.map((libraryRule) => (
+                  <li key={libraryRule.library_name}>
+                    {libraryRule.rule_type === "ALLOWED" ? "อนุญาต" : "ห้าม"}{" "}
+                    {libraryRule.library_name}
                   </li>
                 ))}
               </ul>
@@ -343,20 +414,21 @@ export default function ExamWorkspace({ points, live }: ExamProps) {
                 </span>
                 <strong>พื้นที่เขียนโค้ด</strong>
               </div>
+
               <div className="ipass-coding-settings">
                 <label className="ipass-setting-select">
                   <span>ภาษา</span>
                   <select
-                    disabled={running}
-                    value={language}
+                    disabled={isRunning}
+                    value={selectedLanguage}
                     onChange={(event) =>
-                      changeLanguage(event.target.value as LanguageId)
+                      handleLanguageChange(event.target.value as LanguageId)
                     }
                     aria-label="เลือกภาษาโปรแกรม"
                   >
-                    {q.languages.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.label}
+                    {question.languages.map((languageOption) => (
+                      <option key={languageOption.id} value={languageOption.id}>
+                        {languageOption.label}
                       </option>
                     ))}
                   </select>
@@ -365,16 +437,13 @@ export default function ExamWorkspace({ points, live }: ExamProps) {
             </div>
 
             <CodeEditor
-              key={language + resetVersion}
-              language={language}
-              label={
-                q.languages.find((l) => l.id === language)?.label ??
-                languageOption.label
-              }
-              filename={languageOption.filename}
-              initialCode={code}
-              readOnly={running || expired}
-              onChange={updateCode}
+              key={`${selectedLanguage}-${resetVersion}`}
+              language={selectedLanguage}
+              label={currentLanguageLabel}
+              filename={currentLanguageOption.filename}
+              initialCode={sourceCode}
+              readOnly={isRunning || isExpired}
+              onChange={handleCodeChange}
             />
 
             <div className="ipass-editor-actions">
@@ -382,20 +451,25 @@ export default function ExamWorkspace({ points, live }: ExamProps) {
                 <button
                   type="button"
                   className="ipass-run-button"
-                  onClick={() => runExample("run")}
-                  disabled={running || expired || !examples.length}
+                  onClick={() => handleRunOrSubmit("run")}
+                  disabled={isRunning || isExpired || examples.length === 0}
                 >
-                  ▶ <span>{action === "run" ? "กำลังรัน..." : "รันตัวอย่าง"}</span>
+                  ▶{" "}
+                  <span>
+                    {activeMode === "run" ? "กำลังรัน..." : "รันตัวอย่าง"}
+                  </span>
                 </button>
+
                 <button
                   type="button"
                   className="ipass-submit-button-exam"
-                  onClick={() => runExample("review")}
-                  disabled={running || expired || !code.trim()}
+                  onClick={() => handleRunOrSubmit("review")}
+                  disabled={isRunning || isExpired || !sourceCode.trim()}
                 >
-                  {action === "review" ? "กำลังตรวจ..." : "ส่งคำตอบ"}
+                  {activeMode === "review" ? "กำลังตรวจ..." : "ส่งคำตอบ"}
                 </button>
-                {percent !== null && code === submittedCode && (
+
+                {percent !== null && sourceCode === submittedCode && (
                   <output
                     className="ipass-percent"
                     aria-label="เปอร์เซ็นต์ความถูกต้อง"
@@ -404,78 +478,82 @@ export default function ExamWorkspace({ points, live }: ExamProps) {
                   </output>
                 )}
               </div>
+
               <button
                 type="button"
                 className="ipass-reset-button"
-                onClick={resetCode}
-                disabled={running || expired}
+                onClick={handleResetCode}
+                disabled={isRunning || isExpired}
               >
                 ล้างโค้ด
               </button>
             </div>
           </div>
-          {expired && <p className="ipass-exam-action-notice">หมดเวลาสอบแล้ว</p>}
-          {notice && (
+
+          {isExpired && (
+            <p className="ipass-exam-action-notice">หมดเวลาสอบแล้ว</p>
+          )}
+
+          {noticeMessage && (
             <p className="ipass-exam-action-notice" role="status">
-              {notice}
+              {noticeMessage}
             </p>
           )}
 
-          <section className="ipass-test-results" aria-label="ตัวอย่างและผลการรัน">
-            {showRun && (
+          <section
+            className="ipass-test-results"
+            aria-label="ตัวอย่างและผลการรัน"
+          >
+            {showRunPanel && (
               <div className="ipass-test-results-heading">
                 <div>
                   <h2 id="test-results-title">ผลการรันโค้ด</h2>
                   <p>
                     ทดสอบ ·{" "}
                     {runResult
-                      ? `${q.languages.find((l) => l.id === language)?.label ?? languageOption.label} · ${runResult.durationMs} ms`
+                      ? `${currentLanguageLabel} · ${runResult.durationMs} ms`
                       : "เลือกตัวอย่างแล้วกดรัน"}
                   </p>
                 </div>
                 <span
                   className="ipass-test-results-badge"
-                  data-state={
-                    !runResult
-                      ? "idle"
-                      : runResult.status === "success"
-                        ? "success"
-                        : "error"
-                  }
+                  data-state={runBadgeState}
                 >
                   {runStatusText}
                 </span>
               </div>
             )}
+
             <div
               className="ipass-test-tabs"
               role="tablist"
               aria-label="กรณีตัวอย่าง"
             >
-              {examples.map((example, index) => (
+              {examples.map((example, exampleIndex) => (
                 <button
                   type="button"
                   role="tab"
-                  disabled={running}
-                  aria-selected={activeExample === index}
+                  disabled={isRunning}
+                  aria-selected={activeExampleIndex === exampleIndex}
                   className="ipass-test-tab"
                   key={example.name}
                   onClick={() => {
-                    setShowRun(true);
-                    setActiveExample(index);
+                    setShowRunPanel(true);
+                    setActiveExampleIndex(exampleIndex);
                     setRunResult(null);
-                    setNotice("");
+                    setNoticeMessage("");
                   }}
                 >
                   {example.name}
                 </button>
               ))}
             </div>
-            {showRun && examples[activeExample] && (
+
+            {showRunPanel && activeExample && (
               <div className="ipass-test-case-detail" role="tabpanel">
                 <div className="ipass-test-value">
                   <span>ข้อมูลเข้า (Input)</span>
-                  <code>{examples[activeExample].input}</code>
+                  <code>{activeExample.input}</code>
                 </div>
                 <div className="ipass-test-value">
                   <span>ผลที่ได้ (Output)</span>
@@ -487,15 +565,17 @@ export default function ExamWorkspace({ points, live }: ExamProps) {
                 </div>
                 <div className="ipass-test-value">
                   <span>ผลที่คาดหวัง</span>
-                  <code>{examples[activeExample].output}</code>
+                  <code>{activeExample.output}</code>
                 </div>
               </div>
             )}
+
             {runResult?.stderr && (
               <pre className="ipass-test-stderr" aria-label="stderr จาก Docker">
                 {runResult.stderr}
               </pre>
             )}
+
             {runResult?.error && (
               <p className="ipass-test-run-error" role="alert">
                 {runResult.error}

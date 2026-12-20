@@ -1,26 +1,26 @@
-import { useState } from "react";
-import type { Member, Change } from "./model";
+import { useState, type FormEvent } from "react";
+import type { Change, Member } from "./model";
 
-export default function Roster({
-  course,
-  members,
-  save,
-  busy,
-}: {
+type RosterProps = {
   course: number;
   members: Member[];
-  save: (c: Change) => void;
+  save: (change: Change) => void;
   busy: boolean;
-}) {
-  const [query, search] = useState("");
-  const [email, edit] = useState("");
-  const rows = members.filter((m) =>
-    [m.email, m.fullname, m.student_no]
+};
+
+export default function Roster({ course, members, save, busy }: RosterProps) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+
+  const keyword = searchQuery.trim().toLowerCase();
+  const filteredMembers = members.filter((member) => {
+    const searchable = [member.email, member.fullname, member.student_no]
       .join(" ")
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  );
-  function change(email: string, remove: boolean) {
+      .toLowerCase();
+    return searchable.includes(keyword);
+  });
+
+  function updateMember(email: string, remove: boolean) {
     save({
       kind: "member",
       course_id: course,
@@ -28,19 +28,29 @@ export default function Roster({
       remove,
     });
   }
+
+  function handleAddSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    updateMember(newEmail, false);
+  }
+
+  function handleRemoveClick(memberEmail: string) {
+    const confirmed = confirm(
+      `นำ ${memberEmail} ออกจากวิชา? คะแนนเดิมจะยังอยู่ และนักเรียนเข้าร่วมใหม่ด้วยรหัสได้`,
+    );
+    if (confirmed) {
+      updateMember(memberEmail, true);
+    }
+  }
+
   return (
     <details className="roster">
       <summary>
         รายชื่อนักเรียนในวิชา <span>{members.length} คน</span>
       </summary>
+
       <div className="roster-body">
-        <form
-          className="bar"
-          onSubmit={(e) => {
-            e.preventDefault();
-            change(email, false);
-          }}
-        >
+        <form className="bar" onSubmit={handleAddSubmit}>
           <input
             type="email"
             required
@@ -48,57 +58,56 @@ export default function Roster({
             placeholder="อีเมลนักเรียน @msu.ac.th"
             pattern=".+@msu[.]ac[.]th"
             maxLength={100}
-            value={email}
-            onChange={(e) => edit(e.target.value.toLowerCase())}
+            value={newEmail}
+            onChange={(event) => setNewEmail(event.target.value.toLowerCase())}
           />
           <button className="teach-secondary" disabled={busy}>
             + เพิ่มนักเรียน
           </button>
         </form>
+
         <input
           type="search"
           aria-label="ค้นหานักเรียน"
           placeholder="ค้นหาชื่อ รหัสนิสิต หรืออีเมล"
-          value={query}
-          onChange={(e) => search(e.target.value)}
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
         />
-        {!rows.length && (
+
+        {filteredMembers.length === 0 && (
           <p>
-            {members.length
+            {members.length > 0
               ? "ไม่พบรายชื่อที่ค้นหา"
               : "ยังไม่มีนักเรียน เพิ่มด้วยอีเมลหรือส่งรหัสเข้าร่วมวิชา"}
           </p>
         )}
+
         <ul>
-          {rows.map((m) => (
-            <li key={m.email}>
-              <div>
-                <strong>{m.fullname || m.email}</strong>
-                <br />
-                <small>
-                  {[m.student_no, m.fullname && m.email]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </small>
-              </div>
-              <button
-                className="danger"
-                disabled={busy}
-                onClick={() => {
-                  if (
-                    confirm(
-                      "นำ " +
-                        m.email +
-                        " ออกจากวิชา? คะแนนเดิมจะยังอยู่ และนักเรียนเข้าร่วมใหม่ด้วยรหัสได้",
-                    )
-                  )
-                    change(m.email, true);
-                }}
-              >
-                นำออก
-              </button>
-            </li>
-          ))}
+          {filteredMembers.map((member) => {
+            const subDetails = [
+              member.student_no,
+              member.fullname ? member.email : "",
+            ]
+              .filter(Boolean)
+              .join(" · ");
+
+            return (
+              <li key={member.email}>
+                <div>
+                  <strong>{member.fullname || member.email}</strong>
+                  <br />
+                  <small>{subDetails}</small>
+                </div>
+                <button
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => handleRemoveClick(member.email)}
+                >
+                  นำออก
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </details>

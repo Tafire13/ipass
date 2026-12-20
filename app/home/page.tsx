@@ -9,23 +9,30 @@ export const instant = false;
 
 export default async function HomePage() {
   const user = await requireUser();
-  if (user.role === "INSTRUCTOR") redirect("/dashboard");
+
+  if (user.role === "INSTRUCTOR") {
+    redirect("/dashboard");
+  }
+
   const listing = await studentCourses(user).catch(() => null);
-  if (!listing)
+
+  if (!listing) {
     return (
       <ClassroomFrame user={user}>
         <div className="exam-empty">
           <h1>โหลดรายวิชาไม่ได้</h1>
-          <p>กรุณาลองอีกครั้ง หรือติดต่อผู้ดูแลเพื่อตรวจสอบการเชื่อมต่อระบบห้องเรียน</p>
+          <p>
+            กรุณาลองอีกครั้ง หรือติดต่อผู้ดูแลเพื่อตรวจสอบการเชื่อมต่อระบบห้องเรียน
+          </p>
           <Link href="/home">ลองอีกครั้ง</Link>
         </div>
       </ClassroomFrame>
     );
-  const { courses } = listing;
+  }
 
   return (
     <ClassroomFrame user={user}>
-      <CourseList initialCourses={courses} />
+      <CourseList initialCourses={listing.courses} />
     </ClassroomFrame>
   );
 }
