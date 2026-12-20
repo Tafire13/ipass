@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app-ci:
+    name: Lint, Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXTAUTH_SECRET: ci-placeholder-secret-not-for-production
+      NEXTAUTH_URL: http://localhost:3000
+      SUPABASE_URL: https://example.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: ci-placeholder-publishable-key
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Typecheck (Next.js + TypeScript)
+        run: |
+          npx next typegen
+          npx tsc --noEmit
+
+      - name: Run User Journey tests
+        run: node classroom.test.cjs
+
+      - name: Verify Classroom SQL bundle generation
+        run: |
+          npm run sql:classroom
+          test -f database/RUN_ONCE.local.sql
+          ! grep -q "__SERVER_HASH__" database/RUN_ONCE.local.sql
+          grep -q "CLASSROOM_READY" database/RUN_ONCE.local.sql
+
+      - name: Build Next.js production bundle
+        run: npm run build
+
+  runner-image:
+    name: Build & Smoke-Test Docker Runner
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build runner Docker image
+        run: docker build --tag ipass-runner:ci --file runner/Dockerfile runner
+
+      - name: Verify sandbox compilers and non-root user
+        run: |
+          docker run --rm --network=none --read-only ipass-runner:ci sh -c '
+            test "$(id -u)" = "10001"
+            python3 --version
+            gcc --version | head -n 1
+            g++ --version | head -n 1
+            javac --version
+          '
+
+      - name: Compile and run all 4 languages in hardened sandbox
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          run_case() {
+            local label="$1"
+            local filename="$2"
+            local cmd="$3"
+            local src="$4"
+            local len
+            len=$(printf '%s' "$src" | wc -c | tr -d ' ')
+
+            local out
+            out=$(
+              { printf '%s' "$src"; printf '3 5\n'; } | docker run --rm --interactive \
+                --network=none \
+                --read-only \
+                --tmpfs /tmp:rw,exec,nosuid,nodev,size=128m,mode=1777 \
+                --workdir=/tmp \
+                --user=10001:10001 \
+                --memory=512m \
+                --pids-limit=64 \
+                --cap-drop=ALL \
+                --security-opt=no-new-privileges:true \
+                --env=HOME=/tmp \
+                --env=TMPDIR=/tmp \
+                --env=PYTHONDONTWRITEBYTECODE=1 \
+                ipass-runner:ci \
+                sh -c 'head -c "$1" > "$2" || exit 125; exec sh -c "$3"' \
+                ipass "$len" "$filename" "$cmd"
+            )
+
+            if [ "$out" != "8" ]; then
+              echo "FAIL [$label]: expected '8', got '$out'"
+              exit 1
+            fi
+            echo "PASS [$label]: output=$out"
+          }
+
+          run_case "Python 3" "main.py" \
+            "python3 -B main.py" \
+            $'a, b = map(int, input().split())\nprint(a + b)\n'
+
+          run_case "C11" "main.c" \
+            "gcc -std=c11 -O2 -pipe main.c -o /tmp/ipass-main && /tmp/ipass-main" \
+            $'#include <stdio.h>\nint main(void) { int a, b; if (scanf("%d %d", &a, &b) != 2) return 1; printf("%d\\n", a + b); return 0; }\n'
+
+          run_case "C++17" "main.cpp" \
+            "g++ -std=c++17 -O2 -pipe main.cpp -o /tmp/ipass-main && /tmp/ipass-main" \
+            $'#include <iostream>\nint main() { int a, b; std::cin >> a >> b; std::cout << (a + b) << "\\n"; return 0; }\n'
+
+          run_case "Java 17" "Main.java" \
+            "javac --release 17 -encoding UTF-8 -d /tmp Main.java && java -Duser.home=/tmp -cp /tmp Main" \
+            $'import java.util.Scanner;\npublic class Main { public static void main(String[] args) { Scanner sc = new Scanner(System.in); System.out.println(sc.nextInt() + sc.nextInt()); } }\n'
