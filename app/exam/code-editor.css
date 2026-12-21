@@ -1,22 +1,24 @@
 .ipass-code-window {
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
-  display: grid;
-  grid-template-rows: 44px minmax(0, 1fr) minmax(30px, auto);
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   border: 1px solid #343b35;
   border-radius: 10px;
   color: #dfe8df;
   background: #1e2420;
-  box-shadow: 0 8px 20px rgba(25, 31, 26, .08);
+  box-shadow: 0 8px 20px rgba(25, 31, 26, 0.08);
 }
 
 .ipass-code-topbar {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 18px;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 14px 6px 18px;
   border-bottom: 1px solid #303832;
   background: #252c27;
 }
@@ -24,6 +26,49 @@
 .ipass-code-file {
   color: #e1eae2;
   font: 14px/1 ui-monospace, Consolas, monospace;
+}
+
+.ipass-code-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ipass-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #4d6256;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #2b352f;
+}
+
+.ipass-zoom-btn,
+.ipass-zoom-size {
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  color: #dceadd;
+  cursor: pointer;
+  font: 13px/1.2 ui-monospace, Consolas, monospace;
+}
+
+.ipass-zoom-size {
+  border-left: 1px solid #415449;
+  border-right: 1px solid #415449;
+  color: #bdcbbf;
+  min-width: 46px;
+  text-align: center;
+}
+
+.ipass-zoom-btn:hover:not(:disabled),
+.ipass-zoom-size:hover {
+  background: #3b4b41;
+}
+
+.ipass-code-topbar .ipass-zoom-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .ipass-code-format {
@@ -36,53 +81,35 @@
   font-size: 14px;
 }
 
-.ipass-code-format:hover {
+.ipass-code-format:hover:not(:disabled) {
   background: #42574a;
 }
 
 .ipass-code-format:disabled {
   cursor: wait;
-  opacity: .6;
+  opacity: 0.6;
 }
 
 .ipass-code-body {
+  flex: 1 1 0;
   width: 100%;
   min-height: 0;
   min-width: 0;
   position: relative;
-}
-
-.ipass-code-body .cm-editor {
-  position: absolute;
-  inset: 0;
+  overflow: hidden;
   background: #1e2420;
 }
 
-.ipass-code-body .cm-scroller {
-  overflow: auto;
-  font: 16px/1.65 Consolas, ui-monospace, monospace;
-}
-
-.ipass-code-body .cm-content {
-  padding: 14px 0;
-}
-
-.ipass-code-body .cm-gutters {
-  background: #1e2420;
-  color: #abbdb1;
-  border-right: 1px solid #334038;
-}
-
-.ipass-code-body .cm-activeLine, .ipass-code-body .cm-activeLineGutter {
-  background: #2c3931;
-}
-
-.ipass-code-body .cm-editor.cm-focused {
-  outline: 1px solid #70937e;
-  outline-offset: -1px;
+.ipass-monaco-loading {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: #bdcbbf;
+  font: 14px/1.5 ui-monospace, Consolas, monospace;
 }
 
 .ipass-code-statusbar {
+  flex: none;
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -93,4 +120,6 @@
   font: 13px/1.4 ui-monospace, Consolas, monospace;
 }
 
-.ipass-code-statusbar span:last-child { white-space: nowrap; }
+.ipass-code-statusbar span:last-child {
+  white-space: nowrap;
+}

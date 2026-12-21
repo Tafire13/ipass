@@ -123,7 +123,11 @@ jobs:
               if (proc.status !== 0) {
                 throw new Error(`Docker failed for ${lang.label}: ${proc.stderr}`);
               }
-              const lines = proc.stdout.trim().split("\n").map((l) => JSON.parse(l));
+              const lines = proc.stdout
+                .trim()
+                .split("\n")
+                .map((l) => JSON.parse(l))
+                .filter((msg) => msg.type !== "ready");
               if (!lines[0]?.ok) throw new Error(`Compile failed for ${lang.label}: ${lines[0]?.stderr}`);
               if (lines[1]?.stdout !== "8\n") throw new Error(`Case 1 failed for ${lang.label}: ${JSON.stringify(lines[1])}`);
               if (lines[2]?.stdout !== "6\n") throw new Error(`Case 2 failed for ${lang.label}: ${JSON.stringify(lines[2])}`);

@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type {
   LanguageId,
   Live,
@@ -124,6 +124,7 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
     runningCount,
     remainingSeconds,
     drafts,
+    onSaveDraft,
     onUpdateState,
     onRunOrSubmit,
   } = live;
@@ -144,32 +145,21 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
   const isExpired = remainingSeconds === 0;
   const isRunning = activeMode !== null;
 
-  function buildDraftKey(languageId: LanguageId): string {
-    return `${question.id}-${languageId}`;
-  }
-
-  function getSavedDraft(languageId: LanguageId): string {
-    return drafts.get(buildDraftKey(languageId)) ?? "";
-  }
-
-  const [sourceCode, setSourceCode] = useState(() =>
-    getSavedDraft(selectedLanguage),
+  // เก็บร่างโค้ดแยกตามรายข้อ (ไม่แยกตามภาษา) และซิงก์ลง localStorage ทุกครั้งที่แก้ไขเพื่อให้รีเฟรชหน้าแล้วไม่หาย
+  const questionDraftKey = String(question.id);
+  const [sourceCode, setSourceCode] = useState(
+    () => drafts.get(questionDraftKey) ?? "",
   );
   const [resetVersion, setResetVersion] = useState(0);
 
   const handleCodeChange = useCallback(
     (nextCode: string) => {
       setSourceCode(nextCode);
+      onSaveDraft(question.id, nextCode);
       onUpdateState(question.id, { runResult: null, noticeMessage: "" });
     },
-    [onUpdateState, question.id],
+    [onSaveDraft, onUpdateState, question.id],
   );
-
-  // เก็บร่างโค้ดของแต่ละข้อ/แต่ละภาษาไว้ในหน่วยความจำระหว่างสลับข้อ
-  const currentDraftKey = buildDraftKey(selectedLanguage);
-  useEffect(() => {
-    drafts.set(currentDraftKey, sourceCode);
-  }, [drafts, currentDraftKey, sourceCode]);
 
   const currentLanguageOption = LANGUAGE_OPTIONS[selectedLanguage];
   const currentLanguageLabel =
@@ -177,7 +167,7 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
     currentLanguageOption.label;
 
   function handleLanguageChange(nextLanguage: LanguageId) {
-    setSourceCode(getSavedDraft(nextLanguage));
+    // คงโค้ดที่กำลังเขียนอยู่ไว้เหมือนเดิม เปลี่ยนเฉพาะภาษา/ไฮไลต์และไฟล์เป้าหมาย
     onUpdateState(question.id, {
       selectedLanguage: nextLanguage,
       runResult: null,
@@ -201,12 +191,13 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
   }
 
   function handleResetCode() {
-    if (!confirm("ล้างโค้ดของภาษานี้?")) {
+    if (!confirm("ล้างโค้ดของข้อนี้?")) {
       return;
     }
 
     setResetVersion((version) => version + 1);
     setSourceCode("");
+    onSaveDraft(question.id, "");
     onUpdateState(question.id, {
       percent: null,
       runResult: null,
@@ -272,8 +263,8 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
             onClick={(event) => {
               const warning =
                 runningCount > 0
-                  ? `ยังมี ${runningCount} ข้อที่กำลังตรวจอยู่ และโค้ดที่ยังไม่ได้ส่งจะหายไป ต้องการกลับรายวิชาหรือไม่?`
-                  : "กลับรายวิชา? โค้ดที่ยังไม่ได้ส่งจะหายไป";
+                  ? `ยังมี ${runningCount} ข้อที่กำลังตรวจอยู่ ต้องการกลับรายวิชาหรือไม่?`
+                  : "กลับรายวิชา? (โค้ดที่พิมพ์ไว้จะยังถูกเก็บไว้ชั่วคราวบนเครื่องนี้)";
 
               if (!confirm(warning)) {
                 event.preventDefault();
@@ -398,7 +389,7 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
             </div>
 
             <CodeEditor
-              key={`${selectedLanguage}-${resetVersion}`}
+              key={resetVersion}
               language={selectedLanguage}
               label={currentLanguageLabel}
               filename={currentLanguageOption.filename}

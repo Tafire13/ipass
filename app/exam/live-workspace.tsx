@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import type { PublicPaper } from "../../lib/live-exam";
 import ExamWorkspace from "./workspace";
@@ -65,6 +71,7 @@ export type Live = {
   count: number;
   select: (questionIndex: number) => void;
   drafts: Map<string, string>;
+  onSaveDraft: (questionId: number, code: string) => void;
   onUpdateState: (
     questionId: number,
     fields: Partial<QuestionRunState>,
@@ -73,6 +80,7 @@ export type Live = {
 };
 
 type LiveWorkspaceProps = {
+  studentId: string;
   paper: PublicPaper;
   section: string;
   exam: number;
@@ -81,6 +89,30 @@ type LiveWorkspaceProps = {
 
 const POLL_INTERVAL_MS = 1800;
 const MAX_POLL_ATTEMPTS = 120;
+
+function readStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // ข้ามหากเบราว์เซอร์ปิด localStorage หรือพื้นที่เต็ม
+  }
+}
+
+function removeStorage(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // ข้ามหากเบราว์เซอร์ปิด localStorage
+  }
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -120,28 +152,88 @@ function createInitialQuestionState(
   };
 }
 
+const emptySubscribe = () => () => undefined;
+
+function loadSavedIndex(storagePrefix: string, questionCount: number): number {
+  const raw = readStorage(`${storagePrefix}:index`);
+  if (raw === null) {
+    return 0;
+  }
+  const parsed = Number(raw);
+  if (Number.isInteger(parsed) && parsed >= 0 && parsed < questionCount) {
+    return parsed;
+  }
+  return 0;
+}
+
+function loadSavedDrafts(
+  storagePrefix: string,
+  questions: PublicPaper["questions"],
+): Map<string, string> {
+  const draftMap = new Map<string, string>();
+  for (const question of questions) {
+    const savedCode = readStorage(`${storagePrefix}:draft:${question.id}`);
+    if (savedCode !== null && savedCode !== "") {
+      draftMap.set(String(question.id), savedCode);
+    }
+  }
+  return draftMap;
+}
+
 function buildInitialStateMap(
+  storagePrefix: string,
   questions: PublicPaper["questions"],
 ): Record<number, QuestionRunState> {
   const stateMap: Record<number, QuestionRunState> = {};
   for (const question of questions) {
-    stateMap[question.id] = createInitialQuestionState(question);
+    const initialState = createInitialQuestionState(question);
+    const savedLang = readStorage(`${storagePrefix}:lang:${question.id}`);
+    if (savedLang && question.languages.some((item) => item.id === savedLang)) {
+      initialState.selectedLanguage = savedLang as LanguageId;
+    }
+    stateMap[question.id] = initialState;
   }
   return stateMap;
 }
 
-export default function LiveWorkspace({
+export default function LiveWorkspace(props: LiveWorkspaceProps) {
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+
+  if (!isClient) {
+    return (
+      <main style={{ padding: 40 }} role="status">
+        กำลังโหลดพื้นที่ทำข้อสอบ…
+      </main>
+    );
+  }
+
+  return <LiveWorkspaceContent {...props} />;
+}
+
+function LiveWorkspaceContent({
+  studentId,
   paper,
   section,
   exam,
   now,
 }: LiveWorkspaceProps) {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [drafts] = useState(() => new Map<string, string>());
+  const storagePrefix = `ipass:exam:${studentId}:${section}:${exam}`;
+
+  // อ่านร่างโค้ด ภาษาที่เลือก และข้อล่าสุดจาก localStorage (แยกตาม studentId) ตั้งแต่ mount แรก
+  const [currentIndex, setCurrentIndex] = useState(() =>
+    loadSavedIndex(storagePrefix, paper.questions.length),
+  );
+  const [drafts] = useState(() =>
+    loadSavedDrafts(storagePrefix, paper.questions),
+  );
   const [questions, setQuestions] = useState(paper.questions);
   const [stateByQuestion, setStateByQuestion] = useState<
     Record<number, QuestionRunState>
-  >(() => buildInitialStateMap(paper.questions));
+  >(() => buildInitialStateMap(storagePrefix, paper.questions));
   const [remainingSeconds, setRemainingSeconds] = useState(() =>
     Math.max(0, Math.ceil((paper.end - now) / 1000)),
   );
@@ -156,6 +248,27 @@ export default function LiveWorkspace({
       isMountedRef.current = false;
     };
   }, []);
+
+  const handleSaveDraft = useCallback(
+    (questionId: number, code: string) => {
+      drafts.set(String(questionId), code);
+      const key = `${storagePrefix}:draft:${questionId}`;
+      if (code === "") {
+        removeStorage(key);
+      } else {
+        writeStorage(key, code);
+      }
+    },
+    [drafts, storagePrefix],
+  );
+
+  const handleSelectQuestion = useCallback(
+    (questionIndex: number) => {
+      setCurrentIndex(questionIndex);
+      writeStorage(`${storagePrefix}:index`, String(questionIndex));
+    },
+    [storagePrefix],
+  );
 
   // นับถอยหลังเวลาสอบร่วมกันทั้งชุดข้อสอบ ไม่รีเซ็ตเวลาตอนสลับข้อ
   const examEndTime = paper.end;
@@ -177,6 +290,13 @@ export default function LiveWorkspace({
         return;
       }
 
+      if (fields.selectedLanguage) {
+        writeStorage(
+          `${storagePrefix}:lang:${questionId}`,
+          fields.selectedLanguage,
+        );
+      }
+
       setStateByQuestion((previousMap) => {
         const current = previousMap[questionId];
         if (!current) {
@@ -188,7 +308,7 @@ export default function LiveWorkspace({
         };
       });
     },
-    [],
+    [storagePrefix],
   );
 
   const markQuestionStatus = useCallback(
@@ -537,13 +657,14 @@ export default function LiveWorkspace({
         questionSummaries,
         runningCount,
         index: currentIndex,
-        select: setCurrentIndex,
+        select: handleSelectQuestion,
         count: questions.length,
         section,
         exam,
         remainingSeconds,
         title: paper.title,
         drafts,
+        onSaveDraft: handleSaveDraft,
         onUpdateState: updateQuestionState,
         onRunOrSubmit: handleRunOrSubmit,
       }}

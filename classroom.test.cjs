@@ -378,6 +378,10 @@ Module._load = function (request, ...rest) {
   if (request === "node:child_process") {
     return {
       spawn(command, args) {
+        const isDocker =
+          command === "docker" ||
+          command.endsWith("\\docker.exe") ||
+          command.endsWith("/docker");
         const child = new EventEmitter();
         child.stdout = new PassThrough();
         child.stderr = new PassThrough();
@@ -387,7 +391,7 @@ Module._load = function (request, ...rest) {
         function closeChild(code) {
           if (closed) return;
           closed = true;
-          if (command === "docker" && args[0] === "run") {
+          if (isDocker && args[0] === "run") {
             activeDockerContainers -= 1;
           }
           child.emit("close", code);
@@ -395,7 +399,7 @@ Module._load = function (request, ...rest) {
 
         child.kill = () => closeChild(null);
 
-        if (command === "docker" && args[0] === "run") {
+        if (isDocker && args[0] === "run") {
           activeDockerContainers += 1;
           totalDockerContainers += 1;
           if (activeDockerContainers > peakDockerContainers) {
@@ -406,6 +410,12 @@ Module._load = function (request, ...rest) {
             setImmediate(() => closeChild(125));
             return child;
           }
+
+          setImmediate(() => {
+            if (!closed) {
+              child.stdout.write(`${JSON.stringify({ type: "ready" })}\n`);
+            }
+          });
 
           let buffer = "";
           let compiledSource = "";

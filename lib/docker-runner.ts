@@ -1,5 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { MAX_MEMORY_MB } from "./runner-limits";
 
@@ -155,6 +157,7 @@ def run_limited(cmd, cwd, stdin_bytes, timeout_sec, max_output_bytes):
 
 run_cmd = None
 case_seq = 0
+emit({"type": "ready"})
 
 for raw_line in sys.stdin:
     line = raw_line.strip()
@@ -228,10 +231,49 @@ for raw_line in sys.stdin:
         emit(res)
 `.trim();
 
+function resolveDockerCommand(): string {
+  const configuredPath = process.env.DOCKER_BIN?.trim();
+  if (configuredPath) {
+    return configuredPath;
+  }
+
+  if (process.platform !== "win32") {
+    return "docker";
+  }
+
+  // หาก docker.exe อยู่ใน PATH แล้วให้เรียก "docker" ตามปกติ
+  const pathEntries = (process.env.PATH ?? "").split(";").filter(Boolean);
+  for (const directory of pathEntries) {
+    if (existsSync(/* turbopackIgnore: true */ path.join(directory, "docker.exe"))) {
+      return "docker";
+    }
+  }
+
+  // Fallback สำหรับ Windows กรณีเพิ่งติดตั้ง Docker Desktop โดยยังไม่รีสตาร์ท IDE/Terminal
+  const localAppData = process.env.LOCALAPPDATA ?? "";
+  const windowsCandidates = [
+    path.join(localAppData, "Programs", "DockerDesktop", "resources", "bin", "docker.exe"),
+    path.join(localAppData, "Programs", "Docker", "Docker", "resources", "bin", "docker.exe"),
+    "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe",
+  ];
+
+  for (const candidate of windowsCandidates) {
+    if (existsSync(/* turbopackIgnore: true */ candidate)) {
+      return candidate;
+    }
+  }
+
+  return "docker";
+}
+
 function forceRemoveContainer(containerName: string) {
-  const cleanup = spawn("docker", ["rm", "--force", containerName], {
-    windowsHide: true,
-  });
+  const cleanup = spawn(
+    /* turbopackIgnore: true */ resolveDockerCommand(),
+    ["rm", "--force", containerName],
+    {
+      windowsHide: true,
+    },
+  );
   cleanup.stdout.resume();
   cleanup.stderr.resume();
   cleanup.on("error", () => undefined);
@@ -293,10 +335,14 @@ export async function runBatchInContainer(params: {
 
   let childProcess: ChildProcessWithoutNullStreams;
   try {
-    childProcess = spawn("docker", dockerArgs, {
-      windowsHide: true,
-      stdio: ["pipe", "pipe", "pipe"],
-    }) as ChildProcessWithoutNullStreams;
+    childProcess = spawn(
+      /* turbopackIgnore: true */ resolveDockerCommand(),
+      dockerArgs,
+      {
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    ) as ChildProcessWithoutNullStreams;
   } catch {
     return {
       runnerError: "เปิด Docker runner ไม่ได้",
@@ -414,6 +460,17 @@ export async function runBatchInContainer(params: {
   }
 
   try {
+    // รอสัญญาณ ready จาก harness ใน container ก่อนส่งโค้ด ป้องกันการเขียน stdin ก่อน Docker attach เสร็จ
+    const readyReply = await nextJsonLine();
+    if (!readyReply || readyReply.type !== "ready") {
+      const errorMessage = spawnErrored
+        ? "เรียก Docker ไม่สำเร็จ ตรวจว่า Docker Desktop กำลังทำงานและสร้าง image แล้ว"
+        : exitCode === 125
+          ? "Docker เปิด container ไม่ได้ ตรวจสอบ Docker Desktop และ image ของ runner"
+          : containerStderr.trim() || "Docker runner ขัดข้องระหว่างเริ่มทำงาน";
+      return { runnerError: errorMessage, results: [] };
+    }
+
     // ขั้นตอนที่ 1: คอมไพล์เพียงครั้งเดียว
     sendCommand({
       type: "compile",
