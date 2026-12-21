@@ -80,58 +80,57 @@ jobs:
             javac --version
           '
 
-      - name: Compile and run all 4 languages in hardened sandbox
+      - name: Compile once and run multi-case batch for all 4 languages in hardened sandbox
         shell: bash
         run: |
           set -euo pipefail
 
-          run_case() {
-            local label="$1"
-            local filename="$2"
-            local cmd="$3"
-            local src="$4"
-            local len
-            len=$(printf '%s' "$src" | wc -c | tr -d ' ')
+          # ดึงสคริปต์ SANDBOX_HARNESS_SCRIPT จริงจาก lib/docker-runner.ts เพื่อเทส protocol เดียวกับ production
+          node -e '
+            const fs = require("node:fs");
+            const { spawnSync } = require("node:child_process");
+            const src = fs.readFileSync("lib/docker-runner.ts", "utf8");
+            const match = src.match(/export const SANDBOX_HARNESS_SCRIPT = `([\s\S]*?)`\.trim\(\);/);
+            if (!match) throw new Error("Cannot locate SANDBOX_HARNESS_SCRIPT");
+            const harness = match[1].replace(/\\\\n/g, "\\n").trim();
 
-            local out
-            out=$(
-              { printf '%s' "$src"; printf '3 5\n'; } | docker run --rm --interactive \
-                --network=none \
-                --read-only \
-                --tmpfs /tmp:rw,exec,nosuid,nodev,size=128m,mode=1777 \
-                --workdir=/tmp \
-                --user=10001:10001 \
-                --memory=512m \
-                --pids-limit=64 \
-                --cap-drop=ALL \
-                --security-opt=no-new-privileges:true \
-                --env=HOME=/tmp \
-                --env=TMPDIR=/tmp \
-                --env=PYTHONDONTWRITEBYTECODE=1 \
-                ipass-runner:ci \
-                sh -c 'head -c "$1" > "$2" || exit 125; exec sh -c "$3"' \
-                ipass "$len" "$filename" "$cmd"
-            )
+            const languages = [
+              { label: "Python 3", id: "python3", code: "a, b = map(int, input().split())\nprint(a + b)\n" },
+              { label: "C11",      id: "c17",     code: "#include <stdio.h>\nint main(void){int a,b;if(scanf(\"%d %d\",&a,&b)!=2)return 1;printf(\"%d\\n\",a+b);return 0;}\n" },
+              { label: "C++17",    id: "cpp17",   code: "#include <iostream>\nint main(){int a,b;std::cin>>a>>b;std::cout<<(a+b)<<\"\\n\";return 0;}\n" },
+              { label: "Java 17",  id: "java21",  code: "import java.util.Scanner;\npublic class Main{public static void main(String[] args){Scanner s=new Scanner(System.in);System.out.println(s.nextInt()+s.nextInt());}}\n" },
+            ];
 
-            if [ "$out" != "8" ]; then
-              echo "FAIL [$label]: expected '8', got '$out'"
-              exit 1
-            fi
-            echo "PASS [$label]: output=$out"
-          }
+            for (const lang of languages) {
+              const commands = [
+                JSON.stringify({ type: "compile", language: lang.id, source: lang.code, timeoutSec: 15 }),
+                JSON.stringify({ type: "run", input: "3 5\n", timeoutSec: 2, maxOutputBytes: 1048576 }),
+                JSON.stringify({ type: "run", input: "-4 10\n", timeoutSec: 2, maxOutputBytes: 1048576 }),
+                JSON.stringify({ type: "quit" }),
+              ].join("\n") + "\n";
 
-          run_case "Python 3" "main.py" \
-            "python3 -B main.py" \
-            $'a, b = map(int, input().split())\nprint(a + b)\n'
+              const proc = spawnSync("docker", [
+                "run", "--rm", "--interactive",
+                "--network=none", "--read-only",
+                "--tmpfs", "/tmp:rw,exec,nosuid,nodev,size=128m,mode=1777",
+                "--workdir=/tmp", "--user=10001:10001",
+                "--memory=512m", "--pids-limit=64",
+                "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
+                "--env=HOME=/tmp", "--env=TMPDIR=/tmp", "--env=PYTHONDONTWRITEBYTECODE=1",
+                "ipass-runner:ci", "python3", "-u", "-c", harness,
+              ], { input: commands, encoding: "utf8" });
 
-          run_case "C11" "main.c" \
-            "gcc -std=c11 -O2 -pipe main.c -o /tmp/ipass-main && /tmp/ipass-main" \
-            $'#include <stdio.h>\nint main(void) { int a, b; if (scanf("%d %d", &a, &b) != 2) return 1; printf("%d\\n", a + b); return 0; }\n'
-
-          run_case "C++17" "main.cpp" \
-            "g++ -std=c++17 -O2 -pipe main.cpp -o /tmp/ipass-main && /tmp/ipass-main" \
-            $'#include <iostream>\nint main() { int a, b; std::cin >> a >> b; std::cout << (a + b) << "\\n"; return 0; }\n'
-
-          run_case "Java 17" "Main.java" \
-            "javac --release 17 -encoding UTF-8 -d /tmp Main.java && java -Duser.home=/tmp -cp /tmp Main" \
-            $'import java.util.Scanner;\npublic class Main { public static void main(String[] args) { Scanner sc = new Scanner(System.in); System.out.println(sc.nextInt() + sc.nextInt()); } }\n'
+              if (proc.status !== 0) {
+                throw new Error(`Docker failed for ${lang.label}: ${proc.stderr}`);
+              }
+              const lines = proc.stdout
+                .trim()
+                .split("\n")
+                .map((l) => JSON.parse(l))
+                .filter((msg) => msg.type !== "ready");
+              if (!lines[0]?.ok) throw new Error(`Compile failed for ${lang.label}: ${lines[0]?.stderr}`);
+              if (lines[1]?.stdout !== "8\n") throw new Error(`Case 1 failed for ${lang.label}: ${JSON.stringify(lines[1])}`);
+              if (lines[2]?.stdout !== "6\n") throw new Error(`Case 2 failed for ${lang.label}: ${JSON.stringify(lines[2])}`);
+              console.log(`PASS [${lang.label}]: 1 container compiled once and passed 2 cases (8, 6)`);
+            }
+          '

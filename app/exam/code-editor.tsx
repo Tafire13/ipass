@@ -1,26 +1,29 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { basicSetup } from "codemirror";
-import { EditorView, keymap } from "@codemirror/view";
-import { Compartment, EditorState } from "@codemirror/state";
-import { indentUnit } from "@codemirror/language";
-import { indentWithTab, isolateHistory } from "@codemirror/commands";
-import { python } from "@codemirror/lang-python";
-import { cpp } from "@codemirror/lang-cpp";
-import { java } from "@codemirror/lang-java";
-import { oneDark } from "@codemirror/theme-one-dark";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Editor, {
+  loader,
+  type BeforeMount,
+  type OnMount,
+} from "@monaco-editor/react";
+import type * as Monaco from "monaco-editor";
 import type { LanguageId } from "./workspace";
 import "./code-editor.css";
 
-const LANGUAGE_EXTENSIONS = {
-  python3: python,
-  c17: cpp,
-  cpp17: cpp,
-  java21: java,
+// โหลดไฟล์ Monaco Editor จากเซิร์ฟเวอร์ตัวเอง (public/monaco/vs) เพื่อไม่ต้องพึ่ง CDN ภายนอกตอนสอบจริง
+loader.config({ paths: { vs: "/monaco/vs" } });
+
+const MONACO_LANGUAGES: Record<LanguageId, string> = {
+  python3: "python",
+  c17: "c",
+  cpp17: "cpp",
+  java21: "java",
 };
 
-const readOnlyCompartment = new Compartment();
+const DEFAULT_FONT_SIZE = 15;
+const MIN_FONT_SIZE = 10;
+const MAX_FONT_SIZE = 32;
+const FONT_SIZE_STEP = 2;
 
 type CodeEditorProps = {
   language: LanguageId;
@@ -56,6 +59,10 @@ async function formatSourceCode(
   );
 }
 
+function clampFontSize(size: number): number {
+  return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size));
+}
+
 export default function CodeEditor({
   language,
   label,
@@ -64,100 +71,192 @@ export default function CodeEditor({
   readOnly,
   onChange,
 }: CodeEditorProps) {
-  const editorContainerRef = useRef<HTMLDivElement>(null);
-  const editorViewRef = useRef<EditorView | null>(null);
-  const initialCodeRef = useRef(initialCode);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
+  const onChangeRef = useRef(onChange);
 
+  const [fontSize, setFontSize] = useState(DEFAULT_FONT_SIZE);
   const [cursorPosition, setCursorPosition] = useState("Ln 1, Col 1");
   const [isFormatting, setIsFormatting] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
 
   useEffect(() => {
-    if (!editorContainerRef.current) {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  const zoomIn = useCallback(() => {
+    setFontSize((current) => clampFontSize(current + FONT_SIZE_STEP));
+  }, []);
+
+  const zoomOut = useCallback(() => {
+    setFontSize((current) => clampFontSize(current - FONT_SIZE_STEP));
+  }, []);
+
+  const resetZoom = useCallback(() => {
+    setFontSize(DEFAULT_FONT_SIZE);
+  }, []);
+
+  // รองรับ Ctrl + ลูกกลิ้งเมาส์ (และ pinch บน trackpad) ใน capture phase ก่อน Monaco จะ consume event
+  useEffect(() => {
+    const container = bodyRef.current;
+    if (!container) {
       return;
     }
 
-    const view = new EditorView({
-      parent: editorContainerRef.current,
-      doc: initialCodeRef.current,
-      extensions: [
-        basicSetup,
-        oneDark,
-        LANGUAGE_EXTENSIONS[language](),
-        indentUnit.of("    "),
-        EditorState.tabSize.of(4),
-        keymap.of([indentWithTab]),
-        readOnlyCompartment.of(EditorState.readOnly.of(false)),
-        EditorView.contentAttributes.of({
-          "aria-label": "โค้ดคำตอบ",
-          spellcheck: "false",
-        }),
-        EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
-            onChange(update.state.doc.toString());
-            setStatusMessage("");
-          }
+    let pinchAccumulator = 0;
 
-          if (update.selectionSet || update.docChanged) {
-            const cursorOffset = update.state.selection.main.head;
-            const currentLine = update.state.doc.lineAt(cursorOffset);
-            const column = cursorOffset - currentLine.from + 1;
-            setCursorPosition(`Ln ${currentLine.number}, Col ${column}`);
-          }
-        }),
-      ],
+    function handleWheelZoom(event: WheelEvent) {
+      if (!event.ctrlKey && !event.metaKey) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (event.deltaY === 0) {
+        return;
+      }
+
+      // ลูกกลิ้งเมาส์ปกติส่ง deltaY ~100 จึงซูมทันทีทุกคลิก ส่วน trackpad pinch ที่ส่งค่าเล็กๆ จะสะสมให้ลื่นไม่กระโดด
+      const isMouseWheelStep = Math.abs(event.deltaY) >= 24;
+      let direction = 0;
+
+      if (isMouseWheelStep) {
+        pinchAccumulator = 0;
+        direction = event.deltaY < 0 ? 1 : -1;
+      } else {
+        pinchAccumulator += event.deltaY;
+        if (Math.abs(pinchAccumulator) >= 24) {
+          direction = pinchAccumulator < 0 ? 1 : -1;
+          pinchAccumulator = 0;
+        }
+      }
+
+      if (direction === 0) {
+        return;
+      }
+
+      setFontSize((current) => {
+        const nextSize = clampFontSize(current + direction);
+        editorRef.current?.updateOptions({
+          fontSize: nextSize,
+          lineHeight: Math.round(nextSize * 1.6),
+        });
+        return nextSize;
+      });
+    }
+
+    container.addEventListener("wheel", handleWheelZoom, {
+      passive: false,
+      capture: true,
     });
+    return () =>
+      container.removeEventListener("wheel", handleWheelZoom, {
+        capture: true,
+      });
+  }, []);
 
-    editorViewRef.current = view;
-
-    return () => {
-      editorViewRef.current = null;
-      view.destroy();
-    };
-  }, [language, onChange]);
-
-  useEffect(() => {
-    editorViewRef.current?.dispatch({
-      effects: readOnlyCompartment.reconfigure(
-        EditorState.readOnly.of(readOnly),
-      ),
+  const handleBeforeMount: BeforeMount = useCallback((monaco) => {
+    monaco.editor.defineTheme("ipass-dark", {
+      base: "vs-dark",
+      inherit: true,
+      rules: [],
+      colors: {
+        "editor.background": "#1e2420",
+        "editor.foreground": "#e1eae2",
+        "editor.lineHighlightBackground": "#2a362e",
+        "editorLineNumber.foreground": "#8aa393",
+        "editorLineNumber.activeForeground": "#e1eae2",
+        "editorGutter.background": "#1e2420",
+        "editor.selectionBackground": "#385746",
+        "editorCursor.foreground": "#ffcf81",
+        "scrollbarSlider.background": "#66827280",
+        "scrollbarSlider.hoverBackground": "#81a38fb3",
+        "scrollbarSlider.activeBackground": "#9ec2ace0",
+      },
     });
-  }, [readOnly]);
+  }, []);
+
+  const handleEditorMount: OnMount = useCallback(
+    (editor, monaco) => {
+      editorRef.current = editor;
+
+      editor.onDidChangeCursorPosition((event) => {
+        setCursorPosition(
+          `Ln ${event.position.lineNumber}, Col ${event.position.column}`,
+        );
+      });
+
+      // คีย์ลัดซูมเข้า-ออก (Ctrl + =, Ctrl + -, Ctrl + 0)
+      editor.addAction({
+        id: "ipass-zoom-in",
+        label: "Zoom In",
+        keybindings: [
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.Equal,
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.NumpadAdd,
+        ],
+        run: () => zoomIn(),
+      });
+
+      editor.addAction({
+        id: "ipass-zoom-out",
+        label: "Zoom Out",
+        keybindings: [
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.Minus,
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.NumpadSubtract,
+        ],
+        run: () => zoomOut(),
+      });
+
+      editor.addAction({
+        id: "ipass-zoom-reset",
+        label: "Reset Zoom",
+        keybindings: [
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.Digit0,
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.Numpad0,
+        ],
+        run: () => resetZoom(),
+      });
+    },
+    [resetZoom, zoomIn, zoomOut],
+  );
 
   async function handleFormatCode() {
-    const view = editorViewRef.current;
-    if (!view || isFormatting || readOnly) {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    if (!editor || !model || isFormatting || readOnly) {
       return;
     }
 
-    const originalDoc = view.state.doc;
+    const originalCode = model.getValue();
     setIsFormatting(true);
     setStatusMessage("");
 
     try {
-      const formattedCode = await formatSourceCode(
-        originalDoc.toString(),
-        filename,
-      );
+      const formattedCode = await formatSourceCode(originalCode, filename);
 
-      // ป้องกันการทับโค้ดหากผู้ใช้แก้ไขหรือส่งโค้ดระหว่างที่ formatter กำลังโหลด
+      // ป้องกันการทับโค้ดหากผู้ใช้แก้ไขระหว่างที่ formatter กำลังทำงาน
       if (
-        editorViewRef.current !== view ||
-        view.state.doc !== originalDoc ||
-        view.state.readOnly
+        editorRef.current !== editor ||
+        model.getValue() !== originalCode ||
+        readOnly
       ) {
         return;
       }
 
-      if (formattedCode !== originalDoc.toString()) {
-        view.dispatch({
-          changes: { from: 0, to: originalDoc.length, insert: formattedCode },
-          annotations: isolateHistory.of("full"),
-        });
+      if (formattedCode !== originalCode) {
+        editor.pushUndoStop();
+        editor.executeEdits("ipass-format", [
+          {
+            range: model.getFullModelRange(),
+            text: formattedCode,
+          },
+        ]);
+        editor.pushUndoStop();
       }
 
       setStatusMessage("จัดรูปแบบแล้ว");
-      view.focus();
+      editor.focus();
     } catch {
       setStatusMessage("จัดรูปแบบไม่ได้ ลองตรวจไวยากรณ์แล้วกดอีกครั้ง");
     } finally {
@@ -169,19 +268,102 @@ export default function CodeEditor({
     <div className="ipass-code-window">
       <div className="ipass-code-topbar">
         <span className="ipass-code-file">{filename}</span>
-        <button
-          className="ipass-code-format"
-          type="button"
-          onClick={handleFormatCode}
-          disabled={isFormatting || readOnly}
-        >
-          {isFormatting ? "กำลังจัดรูปแบบ…" : "จัดรูปแบบโค้ด"}
-        </button>
+        <div className="ipass-code-controls">
+          <div className="ipass-zoom-group" aria-label="ปรับขนาดตัวอักษร">
+            <button
+              type="button"
+              className="ipass-zoom-btn"
+              onClick={zoomOut}
+              disabled={fontSize <= MIN_FONT_SIZE}
+              title="ย่อตัวอักษร (Ctrl + -)"
+              aria-label="ย่อตัวอักษร"
+            >
+              A−
+            </button>
+            <button
+              type="button"
+              className="ipass-zoom-size"
+              onClick={resetZoom}
+              title="รีเซ็ตขนาดตัวอักษร (Ctrl + 0)"
+              aria-label={`ขนาดตัวอักษร ${fontSize} พิกเซล คลิกเพื่อรีเซ็ต`}
+            >
+              {fontSize}px
+            </button>
+            <button
+              type="button"
+              className="ipass-zoom-btn"
+              onClick={zoomIn}
+              disabled={fontSize >= MAX_FONT_SIZE}
+              title="ขยายตัวอักษร (Ctrl + +)"
+              aria-label="ขยายตัวอักษร"
+            >
+              A+
+            </button>
+          </div>
+          <button
+            className="ipass-code-format"
+            type="button"
+            onClick={handleFormatCode}
+            disabled={isFormatting || readOnly}
+          >
+            {isFormatting ? "กำลังจัดรูปแบบ…" : "จัดรูปแบบโค้ด"}
+          </button>
+        </div>
       </div>
-      <div ref={editorContainerRef} className="ipass-code-body" />
+
+      <div ref={bodyRef} className="ipass-code-body">
+        <Editor
+          width="100%"
+          height="100%"
+          language={MONACO_LANGUAGES[language]}
+          defaultValue={initialCode}
+          theme="ipass-dark"
+          beforeMount={handleBeforeMount}
+          onMount={handleEditorMount}
+          onChange={(nextValue) => {
+            onChangeRef.current(nextValue ?? "");
+            setStatusMessage("");
+          }}
+          loading={
+            <div className="ipass-monaco-loading" role="status">
+              กำลังโหลด Monaco Editor…
+            </div>
+          }
+          options={{
+            readOnly,
+            fontSize,
+            fontFamily:
+              'Consolas, "Cascadia Code", "SFMono-Regular", ui-monospace, monospace',
+            lineHeight: Math.round(fontSize * 1.6),
+            tabSize: 4,
+            insertSpaces: true,
+            automaticLayout: true,
+            scrollBeyondLastLine: true,
+            smoothScrolling: true,
+            minimap: { enabled: false },
+            wordWrap: "off",
+            padding: { top: 14, bottom: 14 },
+            renderLineHighlight: "all",
+            bracketPairColorization: { enabled: true },
+            autoClosingBrackets: "always",
+            autoClosingQuotes: "always",
+            ariaLabel: "โค้ดคำตอบ",
+            scrollbar: {
+              vertical: "visible",
+              horizontal: "auto",
+              alwaysConsumeMouseWheel: true,
+              verticalScrollbarSize: 12,
+              horizontalScrollbarSize: 12,
+            },
+          }}
+        />
+      </div>
+
       <div className="ipass-code-statusbar">
         <span role="status">{statusMessage || label}</span>
-        <span>{cursorPosition} · LF</span>
+        <span>
+          {cursorPosition} · {fontSize}px · Ctrl+Scroll ซูม · LF
+        </span>
       </div>
     </div>
   );

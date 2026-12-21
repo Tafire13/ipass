@@ -37,6 +37,8 @@ export default async function ExamPage({ searchParams }: ExamPageProps) {
 
   return (
     <LiveWorkspace
+      key={`${user.id}-${section}-${examId}`}
+      studentId={user.id}
       paper={publicPaper(result.paper)}
       section={section}
       exam={examId}
