@@ -1,3 +1,5 @@
+import { readConcurrencyEnv } from "../../../../lib/concurrency-queue";
+
 type ReviewCase = {
   input: string;
   expected: string;
@@ -41,7 +43,7 @@ case_percentages เป็นอาร์เรย์คะแนน 0 ถึง
 confident เป็น boolean หากประเมินไม่ได้ให้ false ห้ามส่งข้อมูลอื่น`;
 
 const GENERATION_OPTIONS = { temperature: 0, max_tokens: 4096 };
-const REVIEW_TIMEOUT_MS = 90_000;
+const RETRYABLE_HTTP_STATUSES = new Set([429, 500, 502, 503, 504]);
 
 function isValidPercentage(value: unknown): value is number {
   return (
@@ -50,6 +52,10 @@ function isValidPercentage(value: unknown): value is number {
     value >= 0 &&
     value <= 100
   );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /**
@@ -97,7 +103,9 @@ function validateReview(
   });
 
   const allExactMatch = cases.every((testCase) => testCase.exact);
-  const allCasesFailed = cases.every((testCase) => testCase.status !== "success");
+  const allCasesFailed = cases.every(
+    (testCase) => testCase.status !== "success",
+  );
 
   if (
     hasInconsistentCase ||
@@ -122,7 +130,8 @@ function validateReview(
 }
 
 /**
- * ส่งซอร์สโค้ดและผลรันแต่ละ Test Case ไปยัง OpenAI-compatible LLM เพื่อประเมินตรรกะและกฎ Library
+ * ส่งซอร์สโค้ดและผลรันแต่ละ Test Case ไปยัง OpenAI-compatible LLM (เช่น Jupyter Notebook server)
+ * รองรับการ retry อัตโนมัติเมื่อเจอ HTTP 429/502/503/504 หรือการเชื่อมต่อสะดุดชั่วคราว
  */
 export async function reviewCode(
   input: ReviewInput,
@@ -141,75 +150,101 @@ export async function reviewCode(
     };
   }
 
-  const timeoutSignal = AbortSignal.timeout(REVIEW_TIMEOUT_MS);
+  const timeoutMs = readConcurrencyEnv("LLM_TIMEOUT_MS", 90_000, 5_000, 300_000);
+  const maxRetries = readConcurrencyEnv("LLM_MAX_RETRIES", 2, 0, 5);
 
-  try {
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
+  const requestBody = JSON.stringify({
+    model,
+    ...GENERATION_OPTIONS,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: LLM_SYSTEM_PROMPT },
+      {
+        role: "user",
+        content: JSON.stringify({
+          task: input.task,
+          language: input.language,
+          source: input.sourceCode,
+          cases: input.cases,
+        }),
       },
-      redirect: "error",
-      cache: "no-store",
-      signal: timeoutSignal,
-      body: JSON.stringify({
-        model,
-        ...GENERATION_OPTIONS,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: LLM_SYSTEM_PROMPT },
-          {
-            role: "user",
-            content: JSON.stringify({
-              task: input.task,
-              language: input.language,
-              source: input.sourceCode,
-              cases: input.cases,
-            }),
-          },
-        ],
-      }),
-    });
+    ],
+  });
 
-    if (response.status === 401 || response.status === 403) {
-      return {
-        reviewError: "LLM ปฏิเสธการเข้าถึง กรุณาตรวจ API key และสิทธิ์ใช้โมเดล",
-      };
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+
+    try {
+      const response = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        redirect: "error",
+        cache: "no-store",
+        signal: timeoutSignal,
+        body: requestBody,
+      });
+
+      if (response.status === 401 || response.status === 403) {
+        return {
+          reviewError:
+            "LLM ปฏิเสธการเข้าถึง กรุณาตรวจ API key และสิทธิ์ใช้โมเดล",
+        };
+      }
+
+      if (!response.ok) {
+        if (RETRYABLE_HTTP_STATUSES.has(response.status) && attempt < maxRetries) {
+          await sleep(1000 * (attempt + 1));
+          continue;
+        }
+
+        return {
+          reviewError: `LLM รับคำขอไม่ได้ (HTTP ${response.status}) กรุณาตรวจชื่อโมเดลหรือลองใหม่`,
+        };
+      }
+
+      const payload = await response.json();
+      const firstChoice = payload?.choices?.[0];
+      const messageContent = firstChoice?.message?.content;
+
+      if (firstChoice?.finish_reason === "length") {
+        return {
+          reviewError: "LLM ใช้โทเคนครบก่อนตอบเสร็จ จึงไม่มีผลประเมิน",
+        };
+      }
+
+      if (
+        firstChoice?.finish_reason !== "stop" ||
+        firstChoice.message?.refusal ||
+        typeof messageContent !== "string"
+      ) {
+        return { reviewError: "LLM ไม่ได้ส่งคำตอบที่สมบูรณ์ กรุณาลองอีกครั้ง" };
+      }
+
+      return validateReview(JSON.parse(messageContent), input.cases);
+    } catch (error) {
+      if (timeoutSignal.aborted) {
+        if (attempt < maxRetries) {
+          await sleep(1000 * (attempt + 1));
+          continue;
+        }
+        return { reviewError: "รอผลจาก LLM เกินเวลาที่กำหนด กรุณาลองใหม่" };
+      }
+
+      if (error instanceof SyntaxError) {
+        return { reviewError: "อ่านรูปแบบคำตอบจาก LLM ไม่ได้" };
+      }
+
+      if (attempt < maxRetries) {
+        await sleep(1000 * (attempt + 1));
+        continue;
+      }
+
+      return { reviewError: "เชื่อมต่อกับ LLM ไม่สำเร็จ กรุณาลองใหม่" };
     }
-
-    if (!response.ok) {
-      return {
-        reviewError: `LLM รับคำขอไม่ได้ (HTTP ${response.status}) กรุณาตรวจชื่อโมเดลหรือลองใหม่`,
-      };
-    }
-
-    const payload = await response.json();
-    const firstChoice = payload?.choices?.[0];
-    const messageContent = firstChoice?.message?.content;
-
-    if (firstChoice?.finish_reason === "length") {
-      return { reviewError: "LLM ใช้โทเคนครบก่อนตอบเสร็จ จึงไม่มีผลประเมิน" };
-    }
-
-    if (
-      firstChoice?.finish_reason !== "stop" ||
-      firstChoice.message?.refusal ||
-      typeof messageContent !== "string"
-    ) {
-      return { reviewError: "LLM ไม่ได้ส่งคำตอบที่สมบูรณ์ กรุณาลองอีกครั้ง" };
-    }
-
-    return validateReview(JSON.parse(messageContent), input.cases);
-  } catch (error) {
-    if (timeoutSignal.aborted) {
-      return { reviewError: "รอผลจาก LLM เกิน 90 วินาที กรุณาลองใหม่" };
-    }
-
-    if (error instanceof SyntaxError) {
-      return { reviewError: "อ่านรูปแบบคำตอบจาก LLM ไม่ได้" };
-    }
-
-    return { reviewError: "เชื่อมต่อกับ LLM ไม่สำเร็จ กรุณาลองใหม่" };
   }
+
+  return { reviewError: "เชื่อมต่อกับ LLM ไม่สำเร็จ กรุณาลองใหม่" };
 }

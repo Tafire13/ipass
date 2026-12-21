@@ -3,10 +3,16 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import type { Live } from "./live-workspace";
+import type {
+  LanguageId,
+  Live,
+  QuestionSummary,
+  RunMode,
+  RunResult,
+} from "./live-workspace";
 import "./exam-layout.css";
 
-export type LanguageId = "python3" | "c17" | "cpp17" | "java21";
+export type { LanguageId };
 
 const CodeEditor = dynamic(() => import("./code-editor"), {
   ssr: false,
@@ -16,20 +22,6 @@ const CodeEditor = dynamic(() => import("./code-editor"), {
     </div>
   ),
 });
-
-type RunResult = {
-  status:
-    | "success"
-    | "execution_error"
-    | "timeout"
-    | "output_limit"
-    | "runner_error";
-  stdout: string;
-  stderr: string;
-  exitCode: number | null;
-  durationMs: number;
-  error?: string;
-};
 
 type ExamWorkspaceProps = {
   live: Live;
@@ -62,7 +54,7 @@ function formatCountdown(totalSeconds: number): string {
 
 function getRunStatusText(
   isRunning: boolean,
-  activeMode: "run" | "review" | null,
+  activeMode: RunMode | null,
   runResult: RunResult | null,
 ): string {
   if (isRunning) {
@@ -72,6 +64,8 @@ function getRunStatusText(
   switch (runResult?.status) {
     case "success":
       return "รันสำเร็จ";
+    case "compile_error":
+      return "คอมไพล์ไม่ผ่าน";
     case "timeout":
       return "หมดเวลา";
     case "output_limit":
@@ -85,7 +79,13 @@ function getRunStatusText(
   }
 }
 
-function getSubmissionStatusLabel(lastStatus: string | null): string {
+function getSubmissionStatusLabel(
+  lastStatus: string | null,
+  activeMode: RunMode | null,
+): string {
+  if (activeMode === "review") {
+    return "กำลังตรวจ…";
+  }
   if (lastStatus === "PENDING") {
     return "รอตรวจ";
   }
@@ -95,65 +95,81 @@ function getSubmissionStatusLabel(lastStatus: string | null): string {
   return "ยังไม่ได้ส่ง";
 }
 
+function formatQuestionOptionLabel(
+  summary: QuestionSummary,
+  totalCount: number,
+): string {
+  const baseLabel = `ข้อ ${summary.index + 1} / ${totalCount}`;
+
+  if (summary.activeMode === "review") {
+    return `${baseLabel} · กำลังตรวจ…`;
+  }
+  if (summary.activeMode === "run") {
+    return `${baseLabel} · กำลังรัน…`;
+  }
+  if (summary.last === "PENDING") {
+    return `${baseLabel} · รอตรวจ`;
+  }
+  if (summary.last) {
+    return `${baseLabel} · ส่งแล้ว`;
+  }
+  return baseLabel;
+}
+
 export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
-  const question = live.question;
+  const {
+    question,
+    questionState,
+    questionSummaries,
+    runningCount,
+    remainingSeconds,
+    drafts,
+    onUpdateState,
+    onRunOrSubmit,
+  } = live;
+
   const examples = question.examples;
-  const defaultLanguage = question.languages[0].id;
+  const {
+    selectedLanguage,
+    activeExampleIndex,
+    activeMode,
+    showRunPanel,
+    runResult,
+    noticeMessage,
+    percent,
+    submittedCode,
+    submittedLanguage,
+  } = questionState;
+
+  const isExpired = remainingSeconds === 0;
+  const isRunning = activeMode !== null;
 
   function buildDraftKey(languageId: LanguageId): string {
     return `${question.id}-${languageId}`;
   }
 
   function getSavedDraft(languageId: LanguageId): string {
-    return live.drafts.get(buildDraftKey(languageId)) ?? "";
+    return drafts.get(buildDraftKey(languageId)) ?? "";
   }
 
-  const [percent, setPercent] = useState<number | null>(null);
-  const [submittedCode, setSubmittedCode] = useState("");
-  const [showRunPanel, setShowRunPanel] = useState(true);
-  const [selectedLanguage, setSelectedLanguage] =
-    useState<LanguageId>(defaultLanguage);
   const [sourceCode, setSourceCode] = useState(() =>
-    getSavedDraft(defaultLanguage),
+    getSavedDraft(selectedLanguage),
   );
-  const [activeExampleIndex, setActiveExampleIndex] = useState(0);
-  const [remainingSeconds, setRemainingSeconds] = useState(() =>
-    Math.max(0, Math.ceil((live.end - live.now) / 1000)),
-  );
-  const [noticeMessage, setNoticeMessage] = useState("");
-  const [runResult, setRunResult] = useState<RunResult | null>(null);
-  const [activeMode, setActiveMode] = useState<"run" | "review" | null>(null);
   const [resetVersion, setResetVersion] = useState(0);
 
-  const isExpired = remainingSeconds === 0;
-  const isRunning = activeMode !== null;
-
-  const handleCodeChange = useCallback((nextCode: string) => {
-    setSourceCode(nextCode);
-    setRunResult(null);
-    setNoticeMessage("");
-  }, []);
+  const handleCodeChange = useCallback(
+    (nextCode: string) => {
+      setSourceCode(nextCode);
+      onUpdateState(question.id, { runResult: null, noticeMessage: "" });
+    },
+    [onUpdateState, question.id],
+  );
 
   // เก็บร่างโค้ดของแต่ละข้อ/แต่ละภาษาไว้ในหน่วยความจำระหว่างสลับข้อ
-  const drafts = live.drafts;
   const currentDraftKey = buildDraftKey(selectedLanguage);
   useEffect(() => {
     drafts.set(currentDraftKey, sourceCode);
   }, [drafts, currentDraftKey, sourceCode]);
-
-  // นับถอยหลังเวลาสอบทุก 1 วินาที
-  const examEndTime = live.end;
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      const secondsLeft = Math.max(
-        0,
-        Math.ceil((examEndTime - Date.now()) / 1000),
-      );
-      setRemainingSeconds(secondsLeft);
-    }, 1000);
-
-    return () => window.clearInterval(timer);
-  }, [examEndTime]);
 
   const currentLanguageOption = LANGUAGE_OPTIONS[selectedLanguage];
   const currentLanguageLabel =
@@ -161,94 +177,27 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
     currentLanguageOption.label;
 
   function handleLanguageChange(nextLanguage: LanguageId) {
-    setPercent(null);
-    setSelectedLanguage(nextLanguage);
     setSourceCode(getSavedDraft(nextLanguage));
-    setRunResult(null);
-    setNoticeMessage("");
+    onUpdateState(question.id, {
+      selectedLanguage: nextLanguage,
+      runResult: null,
+      noticeMessage: "",
+    });
   }
 
-  async function handleRunOrSubmit(mode: "run" | "review") {
+  function handleActionClick(mode: RunMode) {
     if (isRunning || isExpired) {
       return;
     }
 
-    setShowRunPanel(mode === "run");
-    setPercent(null);
-    setActiveMode(mode);
-    setNoticeMessage("");
-    setRunResult(null);
-
-    try {
-      const response = await fetch("/api/exam/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          section: live.section,
-          exam: live.exam,
-          problem: question.id,
-          language: selectedLanguage,
-          sourceCode,
-          exampleIndex: activeExampleIndex,
-          review: mode === "review",
-        }),
-      });
-
-      if (response.status === 401) {
-        setNoticeMessage(
-          "เซสชันหมดอายุ กรุณาคัดลอกโค้ดไว้แล้วเข้าสู่ระบบอีกครั้ง",
-        );
-        return;
-      }
-
-      if (!response.ok) {
-        setNoticeMessage(
-          response.status === 403
-            ? "หมดเวลาสอบหรือไม่มีสิทธิ์เข้ารอบนี้"
-            : "ดำเนินการไม่สำเร็จ ตรวจโค้ดแล้วลองอีกครั้ง",
-        );
-        return;
-      }
-
-      if (mode === "review") {
-        const grade = await response.json().catch(() => null);
-
-        if (
-          typeof grade?.percent === "number" &&
-          typeof grade?.locked === "boolean"
-        ) {
-          setSubmittedCode(sourceCode);
-          setPercent(grade.percent);
-          live.submitted(grade.locked ? "AC" : "WA");
-          setNoticeMessage(`ส่งแล้ว · ${grade.score} / ${points} คะแนน`);
-        } else if (grade?.pending) {
-          live.submitted("PENDING");
-          setNoticeMessage(
-            "บันทึกคำตอบแล้ว ระบบตรวจยังไม่พร้อม กรุณาแจ้งอาจารย์",
-          );
-        } else {
-          setNoticeMessage("ตรวจคำตอบไม่สำเร็จ กรุณาลองอีกครั้ง");
-        }
-        return;
-      }
-
-      const data = (await response
-        .json()
-        .catch(() => null)) as RunResult | null;
-
-      if (!data || typeof data.status !== "string") {
-        setNoticeMessage("รับผลจาก Docker runner ไม่สำเร็จ กรุณาลองอีกครั้ง");
-        return;
-      }
-
-      setRunResult(data);
-    } catch {
-      setNoticeMessage(
-        "เชื่อมต่อ Docker runner ไม่ได้ กรุณาตรวจสอบว่าเซิร์ฟเวอร์กำลังทำงาน",
-      );
-    } finally {
-      setActiveMode(null);
-    }
+    void onRunOrSubmit({
+      questionId: question.id,
+      points,
+      mode,
+      language: selectedLanguage,
+      sourceCode,
+      exampleIndex: activeExampleIndex,
+    });
   }
 
   function handleResetCode() {
@@ -257,10 +206,12 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
     }
 
     setResetVersion((version) => version + 1);
-    setPercent(null);
     setSourceCode("");
-    setRunResult(null);
-    setNoticeMessage("ล้างโค้ดแล้ว");
+    onUpdateState(question.id, {
+      percent: null,
+      runResult: null,
+      noticeMessage: "ล้างโค้ดแล้ว",
+    });
   }
 
   const runStatusText = getRunStatusText(isRunning, activeMode, runResult);
@@ -271,6 +222,10 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
       : "error";
 
   const activeExample = examples[activeExampleIndex];
+  const showScoreBadge =
+    percent !== null &&
+    sourceCode === submittedCode &&
+    selectedLanguage === submittedLanguage;
 
   return (
     <main className="ipass-exam-workspace">
@@ -291,16 +246,16 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
             {live.title}
           </span>
 
+          {/* เปิดให้สลับไปทำข้ออื่นได้ตลอดแม้จะมีข้ออื่นกำลังตรวจอยู่ในเบื้องหลัง */}
           <select
             className="ipass-session-chip"
             aria-label="เลือกข้อ"
             value={live.index}
-            disabled={isRunning}
             onChange={(event) => live.select(Number(event.target.value))}
           >
-            {Array.from({ length: live.count }, (_, questionIndex) => (
-              <option key={questionIndex} value={questionIndex}>
-                ข้อ {questionIndex + 1} / {live.count}
+            {questionSummaries.map((summary) => (
+              <option key={summary.id} value={summary.index}>
+                {formatQuestionOptionLabel(summary, live.count)}
               </option>
             ))}
           </select>
@@ -315,7 +270,12 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
           <Link
             href={`/home/courses/${live.section}`}
             onClick={(event) => {
-              if (!confirm("กลับรายวิชา? โค้ดที่ยังไม่ได้ส่งจะหายไป")) {
+              const warning =
+                runningCount > 0
+                  ? `ยังมี ${runningCount} ข้อที่กำลังตรวจอยู่ และโค้ดที่ยังไม่ได้ส่งจะหายไป ต้องการกลับรายวิชาหรือไม่?`
+                  : "กลับรายวิชา? โค้ดที่ยังไม่ได้ส่งจะหายไป";
+
+              if (!confirm(warning)) {
                 event.preventDefault();
               }
             }}
@@ -330,7 +290,8 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
           <div className="ipass-problem-scroll">
             <div className="ipass-problem-kicker-row">
               <span className="ipass-problem-kicker">
-                ข้อ {live.index + 1} · {getSubmissionStatusLabel(question.last)}
+                ข้อ {live.index + 1} ·{" "}
+                {getSubmissionStatusLabel(question.last, activeMode)}
               </span>
               <span className="ipass-problem-points">{points} คะแนน</span>
             </div>
@@ -451,7 +412,7 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
                 <button
                   type="button"
                   className="ipass-run-button"
-                  onClick={() => handleRunOrSubmit("run")}
+                  onClick={() => handleActionClick("run")}
                   disabled={isRunning || isExpired || examples.length === 0}
                 >
                   ▶{" "}
@@ -463,13 +424,13 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
                 <button
                   type="button"
                   className="ipass-submit-button-exam"
-                  onClick={() => handleRunOrSubmit("review")}
+                  onClick={() => handleActionClick("review")}
                   disabled={isRunning || isExpired || !sourceCode.trim()}
                 >
                   {activeMode === "review" ? "กำลังตรวจ..." : "ส่งคำตอบ"}
                 </button>
 
-                {percent !== null && sourceCode === submittedCode && (
+                {showScoreBadge && (
                   <output
                     className="ipass-percent"
                     aria-label="เปอร์เซ็นต์ความถูกต้อง"
@@ -538,10 +499,12 @@ export default function ExamWorkspace({ points, live }: ExamWorkspaceProps) {
                   className="ipass-test-tab"
                   key={example.name}
                   onClick={() => {
-                    setShowRunPanel(true);
-                    setActiveExampleIndex(exampleIndex);
-                    setRunResult(null);
-                    setNoticeMessage("");
+                    onUpdateState(question.id, {
+                      showRunPanel: true,
+                      activeExampleIndex: exampleIndex,
+                      runResult: null,
+                      noticeMessage: "",
+                    });
                   }}
                 >
                   {example.name}
