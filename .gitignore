@@ -46,3 +46,11 @@ next-env.d.ts
 
 /database/*.local.sql
 /public/monaco/
+
+# python / fastapi backend
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
